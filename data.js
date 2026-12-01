@@ -727,6 +727,7 @@ public void testDelete() {
       <h2 id="db-test-review" data-toc="排错与阶段进度">从失败的断言定位问题</h2>
       <ul><li>assertNotNull(users) 编译失败：检查静态导入是否来自 org.junit.jupiter.api.Assertions。</li><li>插入一行但 ID 为空：检查列的自增设置、useGeneratedKeys 和 keyProperty，再使用该 ID 查询。</li><li>年龄预期为 20、实际为 21：对照本次准备的数据和重新查询的字段。UUID 去横线使用 replace("-", "")。</li></ul>
       <p>根据学习记录，contextLoads() 已通过，selectALL() 已查到真实数据，并完成了主键回填及增删改测试。测试专项到此收尾，后续回到 Java 基础、Spring、MyBatis／MySQL 和业务功能开发，结合项目继续练习面试表达。</p>
+      <p class="jump-row"><button class="jump-link" type="button" data-id="java-oop-user-actions">下一阶段：Java 面向对象基础 →</button></p>
       <p class="jump-row"><button class="jump-link" type="button" data-id="interview-mybatis-integration-tests">练习：本阶段面试题 →</button><button class="jump-link" type="button" data-id="springboot-junit-mockito-test-optimization">上一篇：JUnit 与 Mockito 测试优化 →</button><button class="jump-link" type="button" data-id="springboot-transaction-propagation">对照：事务传播 →</button></p>
     `,
   },
@@ -2335,12 +2336,167 @@ JSON → Java对象
     `,
   },
   {
+    id: "java-oop-user-actions",
+    category: "Java 基础与数据交互",
+    order: 25,
+    title: "Java 面向对象基础：从 AnUser 到 UserAction",
+    summary: "用用户类和操作接口练习封装、继承、重写、多态与抽象类",
+    related: ["java-object-create-dto", "interview-java-language-basics", "interview-java-core", "springboot-mockmvc-pagination"],
+    content: `
+      <span class="article-tag">Java 基础与数据交互 · 阶段练习</span>
+      <h1>Java 面向对象基础：从 AnUser 到 UserAction</h1>
+      <p class="lead">在 user-admin 的独立练习里，先让用户对象自己维护合法年龄，再把多个用户共有的属性放进父类。最后换一组用户操作，观察同一句 execute() 如何执行不同的代码。</p>
+
+      <h2 id="oop-age" data-toc="封装与年龄校验">把年龄规则放在哪一行？</h2>
+      <p>第一版 AnUser 把 anId、anUsername 和 anAge 声明为 private，通过 public 方法读写。this.anAge 指当前对象的字段，anAge 指传入的参数。本练习允许年龄缺省和 0，只拒绝负数。</p>
+      <pre><code>public void setAnAge(Integer anAge) {
+    if (anAge != null &amp;&amp; anAge &lt; 0) {
+        throw new IllegalArgumentException("年龄不能小于0");
+    }
+    this.anAge = anAge;
+}</code></pre>
+      <p>先校验再赋值，可让失败的调用保留原来的年龄。先判 null，再比较大小，可避免对空 Integer 拆箱。getter 和 setter 的属性名保持一致，例如 getAnUsername 与 setAnUsername。不同类可以各自定义 getUsername()。</p>
+      <pre><code>AnUser user = new AnUser();
+user.setAnAge(18);
+assertThrows(IllegalArgumentException.class, () -&gt; user.setAnAge(-1));
+assertEquals(Integer.valueOf(18), user.getAnAge());</code></pre>
+      <p>这段 JUnit 5 示例在附件的异常断言之外增加了状态检查：即使确实抛出了异常，也要留意字段有没有被提前改坏。</p>
+
+      <h2 id="oop-base" data-toc="继承与重写">把公共字段移到 BaseUser</h2>
+      <p>第二版把 id、username 及其访问方法提到 BaseUser，AnUser 保留自己的 age。这两个版本是先后两次练习，下面的年龄方法改名为 setAge 和 getAge。</p>
+      <pre><code>public class BaseUser {
+
+    private Long id;
+    private String username;
+
+    public void setId(Long id) {
+        this.id = id;
+    }
+
+    public Long getId() {
+        return id;
+    }
+
+    public void setUsername(String username) {
+        this.username = username;
+    }
+
+    public String getUsername() {
+        return username;
+    }
+
+    public String getUserType() {
+        return "普通用户";
+    }
+}</code></pre>
+      <pre><code>public class AnUser extends BaseUser {
+
+    private Integer age;
+
+    public void setAge(Integer age) {
+        if (age != null &amp;&amp; age &lt; 0) {
+            throw new IllegalArgumentException("年龄不能小于0");
+        }
+        this.age = age;
+    }
+
+    public Integer getAge() {
+        return age;
+    }
+
+    @Override
+    public String getUserType() {
+        return "An用户";
+    }
+}</code></pre>
+      <p>子类对象包含父类定义的状态，可以通过继承的 setId、getUsername 等方法操作它。子类代码不能直接访问父类的 private 字段。getUserType() 使用相同签名重写父类的实例方法；@Override 让编译器帮你发现方法名或参数写错。</p>
+
+      <h2 id="oop-dispatch" data-toc="父类引用与多态">用同一种引用调用三个对象</h2>
+      <pre><code>public class AdminUser extends BaseUser {
+
+    @Override
+    public String getUserType() {
+        return "管理员";
+    }
+}</code></pre>
+      <pre><code>BaseUser first = new BaseUser();
+BaseUser second = new AnUser();
+BaseUser third = new AdminUser();
+System.out.println(first.getUserType());
+System.out.println(second.getUserType());
+System.out.println(third.getUserType());</code></pre>
+      <h3>三行会分别打印什么？second 能直接调用 getAge() 吗？</h3>
+      <p class="interview-hint">提示：分别观察变量声明的类型和 new 后面的类名。</p>
+      <details class="interview-answer"><summary>查看参考答案</summary><div class="interview-answer-content"><p>依次打印“普通用户”“An用户”“管理员”。把子类对象赋给父类引用叫向上转型。编译器按 BaseUser 检查可调用的方法，所以 second.getAge() 无法编译。对于已经声明且被重写的实例方法，运行时按实际对象选择实现。</p></div></details>
+
+      <h2 id="oop-action" data-toc="接口与抽象类">让不同的动作都能执行</h2>
+      <pre><code>public interface UserAction {
+    void execute();
+}</code></pre>
+      <pre><code>public class AddUserAction implements UserAction {
+
+    @Override
+    public void execute() {
+        System.out.println("新增用户");
+    }
+}</code></pre>
+      <pre><code>public class DeleteUserAction implements UserAction {
+
+    @Override
+    public void execute() {
+        System.out.println("删除用户");
+    }
+}</code></pre>
+      <p>分别让 UserAction 类型的变量指向这两个实现，调用 execute() 时会分别输出“新增用户”和“删除用户”。一个类可实现多个接口。现代 Java 接口还可以有 default 和 static 方法。</p>
+      <pre><code>public abstract class BaseAction {
+
+    public void start() {
+        System.out.println("开始执行");
+    }
+
+    public abstract void execute();
+}</code></pre>
+      <pre><code>public class AddAction extends BaseAction {
+
+    @Override
+    public void execute() {
+        System.out.println("执行新增操作");
+    }
+}</code></pre>
+      <p>BaseAction 可以保存实例状态、定义构造方法，并为子类提供 start() 的公共实现。用 <code>BaseAction action = new AddAction();</code> 后依次调用 start() 和 execute()，会输出“开始执行”和“执行新增操作”。抽象类不能直接实例化，具体子类需要实现继承的抽象方法。Java 类最多直接继承一个父类。</p>
+
+      <h2 id="oop-spring" data-toc="Service 与依赖注入">在 Controller 里认出接口多态</h2>
+      <p>例如在 service 包定义 UserService 接口，在 service.impl 放具体实现 UserServiceImpl，在 controller 包通过构造器接收 UserService。包名是组织约定，能否注入取决于容器中是否注册了匹配的 Bean。</p>
+      <pre><code>@RestController
+public class UserController {
+
+    private final UserService userService;
+
+    public UserController(UserService userService) {
+        this.userService = userService;
+    }
+}</code></pre>
+      <h3>直接 new AddUserAction() 并成功调用 execute()，验证了什么？</h3>
+      <p class="interview-hint">提示：想想创建对象的那一行是谁执行的。</p>
+      <details class="interview-answer"><summary>查看参考答案</summary><div class="interview-answer-content"><p>这验证了 Java 接口调用。Spring 扫描到带 @Service 的具体类时可以注册 Bean，再通过构造器注入。手动 new 出的实例并未经过这条注入链。</p></div></details>
+      <p>若构造器需要一个 UserAction，而新增和删除两个实现都注册为 Bean，可用 @Qualifier 明确选哪一个，也可用 @Primary 指定默认实现。</p>
+
+      <h2 id="oop-progress" data-toc="阶段进度与集合">下一阶段：集合与泛型</h2>
+      <p>学习记录列为已完成的练习包括封装与异常校验、继承与重写、AdminUser 多态、接口和抽象类。下一阶段从数组过渡到 List、Set、Map，练习 ArrayList 增删改查与遍历，再回看分页对象。</p>
+      <pre><code>List&lt;User&gt; users;
+PageResult&lt;User&gt; pageResult;
+// 在 PageResult&lt;T&gt; 类中，records 声明为 List&lt;T&gt;。</code></pre>
+      <p>复习目标是能解释什么时候需要有序列表、去重集合或按键查找，以及把 PageResult 的 T 指定为 User 后，records 可以存放什么类型。</p>
+      <p class="jump-row"><button class="jump-link" type="button" data-id="java-object-create-dto">前置：对象创建与 DTO →</button><button class="jump-link" type="button" data-id="interview-java-language-basics/interview-oop">练习：封装、继承、多态 →</button><button class="jump-link" type="button" data-id="interview-java-core/interview-list">下一步：集合选择 →</button><button class="jump-link" type="button" data-id="springboot-mockmvc-pagination/mvc-page-contract">对照：分页结果 →</button></p>
+    `,
+  },
+  {
     id: "java-object-create-dto",
     category: "Java 基础与数据交互",
     order: 20,
     title: "对象创建、DTO 与参数映射",
     summary: "从 new 对象到按 JSON 建模和 Controller 接参",
-    related: ["java-object-json-serialize"],
+    related: ["java-object-json-serialize", "java-oop-user-actions"],
     content: `
       <span class="article-tag">Java 基础与数据交互</span>
       <h1>对象创建、DTO 与参数映射</h1>
@@ -4873,6 +5029,7 @@ a.equals(b)  // true：内容相同</code></pre>
         <p>封装把数据和行为放在清晰边界内，通过公开方法维护对象状态；继承让子类复用并扩展父类能力，但会形成较强耦合；多态让父类型引用在运行时调用不同子类实现。实际设计通常优先组合和接口，只有存在稳定“是一个”的关系时才使用继承。</p>
       </blockquote>
       <p><strong>项目联系：</strong>Service 依赖 Mapper 接口而不是具体实现，MyBatis 在运行时提供代理对象，就是面向接口和多态的实际例子。</p>
+      <p class="jump-row"><button class="jump-link" type="button" data-id="java-oop-user-actions/oop-dispatch">代码练习：父类引用调用哪个实现 →</button></p>
         </div>
       </details>
 
@@ -4884,6 +5041,7 @@ a.equals(b)  // true：内容相同</code></pre>
         <p>接口更适合定义能力和契约，一个类可以实现多个接口；抽象类适合表达有共同状态和部分实现的父类，一个类只能直接继承一个类。现代 Java 接口可以有 default、static 方法，但通常仍不用于保存普通实例状态。选择时先问“需要共享状态和实现，还是只需要统一能力”。</p>
       </blockquote>
       <p><strong>常见追问：</strong>Mapper 为什么是接口？便于声明数据访问契约，并由 MyBatis 生成代理实现。</p>
+      <p class="jump-row"><button class="jump-link" type="button" data-id="java-oop-user-actions/oop-action">代码练习：UserAction 与 BaseAction →</button></p>
         </div>
       </details>
 
