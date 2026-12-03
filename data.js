@@ -2482,12 +2482,166 @@ public class UserController {
       <p>若构造器需要一个 UserAction，而新增和删除两个实现都注册为 Bean，可用 @Qualifier 明确选哪一个，也可用 @Primary 指定默认实现。</p>
 
       <h2 id="oop-progress" data-toc="阶段进度与集合">下一阶段：集合与泛型</h2>
-      <p>学习记录列为已完成的练习包括封装与异常校验、继承与重写、AdminUser 多态、接口和抽象类。下一阶段从数组过渡到 List、Set、Map，练习 ArrayList 增删改查与遍历，再回看分页对象。</p>
+      <p>学习记录列为已完成的练习包括封装与异常校验、继承与重写、AdminUser 多态、接口和抽象类。后续阶段已经完成 List、Set、Map 与泛型练习，并用这些知识回读分页对象。</p>
       <pre><code>List&lt;User&gt; users;
 PageResult&lt;User&gt; pageResult;
 // 在 PageResult&lt;T&gt; 类中，records 声明为 List&lt;T&gt;。</code></pre>
       <p>复习目标是能解释什么时候需要有序列表、去重集合或按键查找，以及把 PageResult 的 T 指定为 User 后，records 可以存放什么类型。</p>
-      <p class="jump-row"><button class="jump-link" type="button" data-id="java-object-create-dto">前置：对象创建与 DTO →</button><button class="jump-link" type="button" data-id="interview-java-language-basics/interview-oop">练习：封装、继承、多态 →</button><button class="jump-link" type="button" data-id="interview-java-core/interview-list">下一步：集合选择 →</button><button class="jump-link" type="button" data-id="springboot-mockmvc-pagination/mvc-page-contract">对照：分页结果 →</button></p>
+      <p class="jump-row"><button class="jump-link" type="button" data-id="java-object-create-dto">前置：对象创建与 DTO →</button><button class="jump-link" type="button" data-id="interview-java-language-basics/interview-oop">练习：封装、继承、多态 →</button><button class="jump-link" type="button" data-id="java-collections-generics">下一篇：集合与泛型 →</button><button class="jump-link" type="button" data-id="springboot-mockmvc-pagination/mvc-page-contract">对照：分页结果 →</button></p>
+    `,
+  },
+  {
+    id: "java-collections-generics",
+    category: "Java 基础与数据交互",
+    order: 26,
+    title: "Java 集合与泛型：从用户名单到分页响应",
+    summary: "练习 List、Set、Map、Box、静态泛型方法与通配符",
+    related: ["interview-collections-generics", "java-oop-user-actions", "springboot-result-validation", "springboot-mybatis-pagination"],
+    content: `
+      <span class="article-tag">Java 基础与数据交互 · 阶段练习</span>
+      <h1>Java 集合与泛型：从用户名单到分页响应</h1>
+      <p class="lead">同一批用户可以按显示顺序排成列表，也可以按用户名去重，或按 ID 查找。选好集合以后，泛型告诉编译器里面装的是哪种数据。沿着这条线，就能读懂分页接口的返回类型。</p>
+
+      <h2 id="collections-list" data-toc="列表与下标">用 List 保存页面上的名字</h2>
+      <p>List 是接口，ArrayList 是基于动态数组的实现。它保留列表顺序，允许同名元素出现多次，索引从 0 开始。</p>
+      <pre><code>List&lt;String&gt; names = new ArrayList&lt;&gt;();
+names.add("lili");
+names.add("gege");
+names.add("lili");
+
+names.size();          // 元素数量
+names.get(0);          // 按索引获取
+names.set(1, "lala");  // 替换元素
+names.remove(0);       // 按索引删除</code></pre>
+      <p>第三次 add 之后有 3 个元素。set 改的是第二个名字，remove(0) 删掉第一个名字，剩下的列表是 [lala, lili]。后面的元素会前移，原来索引 1 上的元素现在在索引 0。</p>
+
+      <h2 id="collections-set" data-toc="按什么去重">用 Set 收集不同的用户名</h2>
+      <pre><code>Set&lt;String&gt; names = new HashSet&lt;&gt;();
+names.add("lili");
+names.add("gege");
+names.add("lili"); // 重复元素不会再次加入
+
+names.contains("gege");
+names.remove("gege");
+names.size();
+
+for (String name : names) {
+    System.out.println(name);
+}</code></pre>
+      <p>HashSet 的第二次 add("lili") 返回 false。它用 hashCode 帮助定位，再按相等性判断是否重复。相同的哈希值可能属于不同元素。HashSet 不保证遍历顺序，也没有按索引取值的 get 方法。</p>
+      <p>若需求是“统计不同用户名”，可把 username 字符串加入 Set&lt;String&gt;。直接把整个 User 加入 HashSet 时，比较遵循 User 自己的 equals 和 hashCode。项目中 Lombok @Data 生成的方法可能比较多个字段，仅用户名相同的两个对象仍可能同时保留。</p>
+
+      <h2 id="collections-map" data-toc="按 ID 查用户">用 Map 建立 ID 与用户的对应关系</h2>
+      <p>假设 user1 和 user2 的 ID 分别为 1L 和 2L。需要反复查找某个 ID 对应的用户时，可以先填好映射，再用键查值。</p>
+      <pre><code>Map&lt;Long, User&gt; userMap = new HashMap&lt;&gt;();
+
+userMap.put(user1.getId(), user1);
+userMap.put(user2.getId(), user2);
+
+User user = userMap.get(2L);
+boolean exists = userMap.containsKey(2L);
+
+userMap.remove(1L);
+int size = userMap.size();
+
+for (Map.Entry&lt;Long, User&gt; entry : userMap.entrySet()) {
+    Long id = entry.getKey();
+    User value = entry.getValue();
+    System.out.println(id);
+    System.out.println(value.getUsername());
+}</code></pre>
+      <p>同一个键再次 put 会替换旧值，映射数量不变；不同键可以指向相同值。containsKey 检查键是否存在，entrySet() 适合同时遍历键和值。HashMap 在哈希分布良好时平均查找开销为 O(1)。Map 属于 Java 集合框架，接口层次独立于 Collection。</p>
+
+      <h2 id="generics-box" data-toc="Box 与 echo">类型参数可以属于类，也可以属于方法</h2>
+      <pre><code>public class Box&lt;T&gt; {
+    private T value;
+
+    public void setValue(T value) {
+        this.value = value;
+    }
+
+    public T getValue() {
+        return value;
+    }
+}</code></pre>
+      <p>创建 Box&lt;String&gt; 时，setValue 接受 String，getValue 的结果可直接赋给 String。换成 Box&lt;User&gt; 就能存取用户。编译器会检查传入类型，减少强制转换。类型参数接受引用类型，存放整数使用 Integer。T、E、K、V 分别用来表示类型、元素、键和值，是常用命名。</p>
+      <pre><code>public static &lt;T&gt; T echo(T value) {
+    return value;
+}</code></pre>
+      <p>在 <code>String name = echo("lili");</code> 中，方法声明的 &lt;T&gt; 给本次调用引入类型参数，参数类型和返回类型共用它。编译器由实参和调用上下文推断类型。普通类也可以定义这样的泛型方法。</p>
+
+      <h2 id="generics-result" data-toc="分页与响应重载">从分页记录读到 Result 的 data</h2>
+      <pre><code>Result&lt;PageResult&lt;User&gt;&gt; response = Result.success("查询成功", page);
+PageResult&lt;User&gt; userPage = response.getData();
+List&lt;User&gt; users = userPage.getRecords();</code></pre>
+      <p>外层 Result 保存 code、message 和 data。这里 data 是一页用户，包含 pageNum、pageSize、total 和 records。PageResult&lt;T&gt; 的 records 声明为 List&lt;T&gt;，传入 User 后，取出的每条记录就是 User。Result&lt;Void&gt; 仍然有响应对象，data 通常是 null；方法返回类型 void 表示没有返回值。</p>
+      <pre><code>public static &lt;T&gt; Result&lt;T&gt; success(T data)
+public static Result&lt;Void&gt; success(String message)
+public static &lt;T&gt; Result&lt;T&gt; success(String message, T data)</code></pre>
+      <p>以上是附件中三个重载的签名。静态方法独立于某个 Result 实例，签名开头的 &lt;T&gt; 是方法自己的声明。传入单个字符串时，更具体的 success(String message) 会被选中。如果要返回字符串数据，可以写 <code>Result&lt;String&gt; r = Result.success("查询成功", "lili");</code>，分别指定消息和数据。</p>
+
+      <h2 id="generics-pecs" data-toc="通配符与 PECS">看参数会怎样使用这个集合</h2>
+      <p>Integer 是 Number 的子类，但 List&lt;Integer&gt; 不能赋给 List&lt;Number&gt;。如果允许这种赋值，后者就能往整数列表里塞进 Double。通配符可以准确表达方法需要的读写能力。</p>
+      <table><thead><tr><th>形参</th><th>能传哪些实参</th><th>在方法内能保证什么</th></tr></thead><tbody>
+        <tr><td>List&lt;?&gt;</td><td>任意元素类型的 List</td><td>读作 Object，不能添加指定类型的非 null 值</td></tr>
+        <tr><td>List&lt;? extends Number&gt;</td><td>如 List&lt;Integer&gt;、List&lt;Double&gt;</td><td>读作 Number，无法确定一个具体数字可以安全写入</td></tr>
+        <tr><td>List&lt;? super Integer&gt;</td><td>List&lt;Integer&gt;、List&lt;Number&gt;、List&lt;Object&gt;</td><td>可以添加 Integer，读取时只保证是 Object</td></tr>
+      </tbody></table>
+      <pre><code>static void copyNumbers(List&lt;? extends Number&gt; source,
+                        List&lt;? super Number&gt; target) {
+    for (Number value : source) {
+        target.add(value);
+    }
+}</code></pre>
+      <p>PECS 按数据流理解：提供元素的一端用 extends，接收元素的一端用 super。类型检查允许向通配符列表传入 null，实际集合仍可能禁止 null 或禁止修改。这里的 target 需要支持添加元素。</p>
+
+      <h2 id="collections-progress" data-toc="验收与下一步">阶段验收与项目复习</h2>
+      <p>按学习记录，已完成 ArrayList、HashSet、HashMap 基本操作，编写 Box 与 echo，并阅读项目的统一响应、分页类和通配符。泛型基础、Result 泛型、泛型通配符最终验收分别为 3/3。下一阶段继续围绕后端功能开发理解 Java 核心机制和 Spring Boot 组件协作。</p>
+      <p class="jump-row"><button class="jump-link" type="button" data-id="java-oop-user-actions">上一篇：面向对象 →</button><button class="jump-link" type="button" data-id="interview-collections-generics">自测：集合与泛型八问 →</button><button class="jump-link" type="button" data-id="springboot-mockmvc-pagination/mvc-page-contract">项目：分页响应 →</button></p>
+    `,
+  },
+  {
+    id: "interview-collections-generics",
+    category: "Java 后端面试",
+    order: 120,
+    title: "面试练习：Java 集合与泛型八问",
+    summary: "从名单去重、Map 键覆盖练到泛型重载与 PECS",
+    related: ["java-collections-generics", "interview-java-core"],
+    content: `
+      <span class="article-tag">Java 后端面试 · 面试练习</span>
+      <h1>面试练习：Java 集合与泛型八问</h1>
+      <h2 id="cg-quiz-list-set" data-toc="列表与集合">一份名单要保留报名顺序和重名，另一份只统计不同名字，分别用什么？</h2>
+      <p class="interview-hint">提示：从读回数据时还需要保留什么入手。</p>
+      <details class="interview-answer"><summary>查看参考答案</summary><div class="interview-answer-content"><p>报名列表可用 ArrayList；不同名字可加入 HashSet。如果去重后仍要保持首次出现顺序，可以选 LinkedHashSet。</p></div></details>
+
+      <h2 id="cg-quiz-map-key" data-toc="同一个键">对同一个用户 ID 连续 put 两次，Map 的数量和 get 结果如何变化？</h2>
+      <p class="interview-hint">提示：假设开始时 Map 为空。</p>
+      <details class="interview-answer"><summary>查看参考答案</summary><div class="interview-answer-content"><p>第一次插入后 size 是 1，第二次仍是 1。相同键把旧值替换为新值，get 返回最近放入的值。</p></div></details>
+
+      <h2 id="cg-quiz-set-equality" data-toc="对象去重">两个 User 的用户名相同，HashSet 一定只保留一个吗？</h2>
+      <p class="interview-hint">提示：想想集合正在比较哪种对象。</p>
+      <details class="interview-answer"><summary>查看参考答案</summary><div class="interview-answer-content"><p>取决于 User 的 equals 和 hashCode。仅用户名相同不能保证整个对象相等。若业务按用户名去重，可把用户名放进 Set&lt;String&gt;。</p></div></details>
+
+      <h2 id="cg-quiz-type-safety" data-toc="泛型基础">在 List&lt;User&gt; 里写 add("lili") 会在哪一步发现问题？</h2>
+      <p class="interview-hint">提示：看 add 方法此时接受的类型。</p>
+      <details class="interview-answer"><summary>查看参考答案</summary><div class="interview-answer-content"><p>编译时会发现 String 与 User 不匹配。泛型让容器的操作接受类型检查，读回元素时通常也无需手动强转。</p></div></details>
+
+      <h2 id="cg-quiz-box-echo" data-toc="类与方法">Box&lt;T&gt; 的 T 和 echo 方法自己声明的 &lt;T&gt;，各在什么时候确定？</h2>
+      <p class="interview-hint">提示：分别看创建对象与调用方法的位置。</p>
+      <details class="interview-answer"><summary>查看参考答案</summary><div class="interview-answer-content"><p>使用 Box&lt;User&gt; 时为类指定 User。泛型方法的类型参数由每次调用独立确定，例如 echo("lili") 与 echo(21) 可以推断出不同类型。</p></div></details>
+
+      <h2 id="cg-quiz-static-t" data-toc="静态方法">为什么 Result 的静态工厂还要在返回类型前写 &lt;T&gt;？</h2>
+      <p class="interview-hint">提示：静态调用能否知道某个实例的类型实参？</p>
+      <details class="interview-answer"><summary>查看参考答案</summary><div class="interview-answer-content"><p>静态方法不能直接引用类声明的 T。它自己声明的类型参数把本次调用的数据类型与返回的 Result 类型联系起来。</p></div></details>
+
+      <h2 id="cg-quiz-void-result" data-toc="重载与 Void">按本项目的重载，Result.success("lili") 会把字符串放在哪？</h2>
+      <p class="interview-hint">提示：比较单参数的两个签名。</p>
+      <details class="interview-answer"><summary>查看参考答案</summary><div class="interview-answer-content"><p>会选择 success(String message)，字符串成为消息，返回 Result&lt;Void&gt;，data 通常为 null。调用双参数版本可显式传入字符串数据。</p></div></details>
+
+      <h2 id="cg-quiz-wildcards" data-toc="上界与下界">一个方法读出任意数字，另一个往列表放整数，各用哪种通配符？</h2>
+      <p class="interview-hint">提示：从调用方可能传入的列表类型出发。</p>
+      <details class="interview-answer"><summary>查看参考答案</summary><div class="interview-answer-content"><p>读数字可接收 List&lt;? extends Number&gt;，读出的值能赋给 Number。添加整数可接收 List&lt;? super Integer&gt;，包括可写的 List&lt;Object&gt;。从后者读出的元素只能保证是 Object。</p></div></details>
+      <p class="jump-row"><button class="jump-link" type="button" data-id="java-collections-generics">回到阶段笔记 →</button></p>
     `,
   },
   {
@@ -5112,6 +5266,7 @@ a.equals(b)  // true：内容相同</code></pre>
         <p>ArrayList 底层是动态数组，按下标访问快，尾部追加通常高效，但中间插入删除需要移动元素。LinkedList 是双向链表，已知节点位置时插入删除方便，但按下标查找需要遍历，节点也有额外内存开销。实际后端业务中遍历和随机访问更常见，因此通常优先 ArrayList，不能简单说“增删多就用 LinkedList”。</p>
       </blockquote>
       <p><strong>常见追问：</strong>ArrayList 扩容、线程安全集合、CopyOnWriteArrayList 的适用场景。</p>
+      <p class="jump-row"><button class="jump-link" type="button" data-id="interview-collections-generics">练习：集合与泛型八问 →</button></p>
         </div>
       </details>
 
