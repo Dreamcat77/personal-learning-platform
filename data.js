@@ -4130,12 +4130,274 @@ AND age &amp;gt;= #{minAge}</code></pre>
     `,
   },
   {
+    id: "springboot-aop-dynamic-proxy",
+    category: "Spring Boot 开发",
+    order: 85,
+    title: "Spring AOP 与动态代理：通知、代理检查与阶段验收",
+    summary: "从五种通知到 JDK / CGLIB，练习 AopUtils 并理解自调用边界",
+    related: ["java-spring-annotations", "springboot-transaction-bean", "springboot-transaction-propagation", "interview-spring-boot"],
+    content: `
+      <span class="article-tag">Spring Boot 开发 · 学习记录与实战</span>
+      <h1>Spring AOP 与动态代理：通知、代理检查与阶段验收</h1>
+      <p class="lead">以 user-admin 的 Service 方法为练习对象，把日志、权限、事务、耗时统计等公共逻辑从业务代码中分离。实际开发为主，同时掌握代理原理和面试表达；本篇提供下一步练习，不代表这些练习已经完成。</p>
+
+      <h2 id="aop-concepts" data-toc="核心概念">一、AOP 增强的是哪一段调用</h2>
+      <p>AOP（面向切面编程）让公共逻辑在选定的方法执行前后运行，减少重复代码。Spring AOP 基于代理，连接点范围是方法执行；使用 AspectJ 注解语法并不等于启用了 AspectJ 字节码织入。</p>
+      <table><thead><tr><th>术语</th><th>含义</th><th>本例</th></tr></thead><tbody>
+        <tr><td>Aspect / 切面</td><td>组织切入点与通知的模块</td><td>LogAspect</td></tr>
+        <tr><td>Join Point / 连接点</td><td>可以被增强的方法执行位置</td><td>一次 Service 方法执行</td></tr>
+        <tr><td>Pointcut / 切入点</td><td>筛选连接点的规则</td><td>匹配 service 包及子包的方法</td></tr>
+        <tr><td>Advice / 通知</td><td>在指定时机执行的增强逻辑</td><td>记录耗时、异常</td></tr>
+        <tr><td>Target / 目标对象</td><td>承载原始业务逻辑的对象</td><td>AopPracticeServiceImpl 实例</td></tr>
+        <tr><td>Proxy / 代理对象</td><td>接收外部调用并执行通知链的对象</td><td>Spring 注入的增强后 Bean 引用</td></tr>
+      </tbody></table>
+      <pre class="flow">Controller / 测试代码 → Spring 代理 → 通知链 → 目标 Service 方法
+                                      ← 返回结果或继续抛出异常 ←</pre>
+
+      <h2 id="aop-pointcut" data-toc="配置与切入点">二、准备切面与 execution 表达式</h2>
+      <p>确认项目具备 Spring AOP 和 AspectJ 注解依赖。Spring Boot 3.x 项目通常添加下面的 starter，由项目已有的 Boot 依赖管理提供版本；其他版本应核对对应版本文档，避免单独混配 Spring 组件版本。</p>
+      <pre><code>&lt;dependency&gt;
+    &lt;groupId&gt;org.springframework.boot&lt;/groupId&gt;
+    &lt;artifactId&gt;spring-boot-starter-aop&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+      <p>切面和 Service 都要在组件扫描范围内。Boot 满足 AOP 自动配置条件时通常无需额外添加 @EnableAspectJAutoProxy；普通 Spring 配置可用该注解启用自动代理。</p>
+      <pre><code>import org.aspectj.lang.annotation.Aspect;
+import org.aspectj.lang.annotation.Before;
+import org.aspectj.lang.annotation.Pointcut;
+import org.springframework.stereotype.Component;
+
+@Aspect
+@Component
+public class LogAspect {
+    @Pointcut("execution(* com.example.useradmin.service..*.*(..))")
+    public void serviceMethods() {}
+
+    @Before("serviceMethods()")
+    public void before() {
+        System.out.println("执行前");
+    }
+}</code></pre>
+      <ul>
+        <li>第一个 *：任意返回类型；service..：service 包及所有子包。</li>
+        <li>后面的 *.*：任意类的任意方法；括号里的 ..：任意数量、任意类型的参数。</li>
+        <li>包名应替换为项目真实路径；表达式匹配不代表 private、final 等不可拦截的方法也能被增强。</li>
+      </ul>
+
+      <h2 id="aop-advice" data-toc="五种通知与异常">三、五种通知：区分正常返回与异常退出</h2>
+      <table><thead><tr><th>注解</th><th>执行时机</th><th>注意</th></tr></thead><tbody>
+        <tr><td>@Before</td><td>进入后续调用链之前</td><td>若自身抛出异常，后续目标调用可能不会执行</td></tr>
+        <tr><td>@AfterReturning</td><td>被通知的调用正常返回后</td><td>可读取结果，不能通过通知返回值替换原返回引用</td></tr>
+        <tr><td>@AfterThrowing</td><td>异常从被通知的调用中抛出后</td><td>方法内部已捕获且未重新抛出的异常不会触发它</td></tr>
+        <tr><td>@After</td><td>被通知的调用退出时</td><td>具有 finally 语义，正常或异常都会执行</td></tr>
+        <tr><td>@Around</td><td>围绕后续调用链</td><td>可决定是否继续调用、修改参数或返回结果</td></tr>
+      </tbody></table>
+      <p>原笔记中把打印“执行后”放在 proceed() 后，只覆盖正常返回。记录失败和总耗时，需要明确使用 catch / finally。下面可替换 LogAspect 中的 before()；练习时也可保留两者，观察不同通知。</p>
+      <pre><code>// 额外导入 org.aspectj.lang.ProceedingJoinPoint
+// 和 org.aspectj.lang.annotation.Around
+@Around("serviceMethods()")
+public Object around(ProceedingJoinPoint joinPoint) throws Throwable {
+    long start = System.nanoTime();
+    String method = joinPoint.getSignature().toShortString();
+    System.out.println("执行前：" + method);
+    try {
+        Object result = joinPoint.proceed();
+        System.out.println("正常返回：" + method);
+        return result;
+    } catch (Throwable ex) {
+        System.out.println("异常退出：" + ex.getClass().getSimpleName());
+        throw ex;
+    } finally {
+        long elapsed = System.nanoTime() - start;
+        System.out.println("结束，耗时 ns：" + elapsed);
+    }
+}</code></pre>
+      <ul>
+        <li>ProceedingJoinPoint 除了提供方法签名、参数、目标对象等信息，还能通过 proceed() 继续调用；普通 JoinPoint 没有 proceed()。</li>
+        <li>proceed() 继续执行后续拦截器，最终通常到达目标方法。对普通日志增强，调用一次即可；不调用会跳过业务，多次调用可能重复写入。</li>
+        <li>return result 把后续调用的结果交还调用方；随意返回 null 会破坏返回值，基本类型返回值还可能报错。</li>
+        <li>catch 后重新抛出，保留业务异常语义；吞掉异常可能让外层调用者或事务拦截器把失败当成正常返回。</li>
+      </ul>
+      <p>读取结果与异常可以写为下面两个方法，放入同一个切面。returning / throwing 名称必须与参数对应，argNames 显式声明绑定名；参数类型也会限制匹配范围。</p>
+      <pre><code>@AfterReturning(pointcut = "serviceMethods()",
+        returning = "result", argNames = "result")
+public void afterReturning(Object result) {
+    System.out.println("正常完成");
+}
+
+@AfterThrowing(pointcut = "serviceMethods()",
+        throwing = "ex", argNames = "ex")
+public void afterThrowing(Throwable ex) {
+    System.out.println("异常类型：" + ex.getClass().getSimpleName());
+}</code></pre>
+      <p>上面还需导入对应的 org.aspectj.lang.annotation 注解。@After 不代表业务成功；多个切面并存时可以用 @Order 控制优先级，数值越小优先级越高，进入时先执行、退出时后执行。不要依赖源码里方法的排列顺序推断完整通知顺序。示例用控制台观察，项目日志应接入日志框架并避免输出敏感参数。</p>
+
+      <h2 id="aop-dynamic-proxy" data-toc="JDK 与 CGLIB">四、动态代理：接口与继承两种实现</h2>
+      <p>JDK 动态代理通过接口接收调用，由 InvocationHandler 执行增强逻辑。下面片段放在普通 main 方法中，接口和实现类采用下一节的示例；泛型数组的 &lt;?&gt; 表示未知类型。</p>
+      <pre><code>import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
+
+// main 方法中的代码
+AopPracticeService target = new AopPracticeServiceImpl();
+AopPracticeService proxy = (AopPracticeService) Proxy.newProxyInstance(
+    AopPracticeService.class.getClassLoader(),
+    new Class&lt;?&gt;[]{AopPracticeService.class},
+    (proxyObject, method, args) -&gt; {
+        System.out.println("JDK 代理：执行前");
+        try {
+            return method.invoke(target, args);
+        } catch (InvocationTargetException ex) {
+            throw ex.getCause();
+        } finally {
+            System.out.println("JDK 代理：结束");
+        }
+    });
+System.out.println(proxy.hello("Java"));</code></pre>
+      <p>三个参数分别是类加载器、代理要实现的接口、InvocationHandler 回调。反射会把目标异常包装为 InvocationTargetException，因此应解包后抛出原因；不要在回调里再次调用 method.invoke(proxyObject, args)，这会再次进入代理。</p>
+      <p>CGLIB 生成目标类的子类。以下是手写代理练习，使用 Spring 内置的 org.springframework.cglib 包；片段同样放在 main 方法内，示例父类具备可用的无参构造器。</p>
+      <pre><code>import org.springframework.cglib.proxy.Enhancer;
+import org.springframework.cglib.proxy.MethodInterceptor;
+
+Enhancer enhancer = new Enhancer();
+enhancer.setSuperclass(AopPracticeServiceImpl.class);
+enhancer.setCallback((MethodInterceptor) (obj, method, args, methodProxy) -&gt; {
+    System.out.println("CGLIB 代理：执行前");
+    try {
+        return methodProxy.invokeSuper(obj, args);
+    } finally {
+        System.out.println("CGLIB 代理：结束");
+    }
+});
+AopPracticeServiceImpl proxy = (AopPracticeServiceImpl) enhancer.create();
+System.out.println(proxy.hello("Java"));</code></pre>
+      <p>invokeSuper() 执行父类实现；在回调中直接对 obj 调用被拦截方法容易递归。这个手写示例通过子类调用父类实现，Spring AOP 自己还维护目标对象与通知链，不能据此认为 Spring CGLIB 能自动拦截目标对象的自调用。</p>
+      <table><thead><tr><th>对比</th><th>JDK 动态代理</th><th>CGLIB</th></tr></thead><tbody>
+        <tr><td>原理 / 工具</td><td>实现接口 / Proxy</td><td>生成子类 / Enhancer</td></tr>
+        <tr><td>回调</td><td>InvocationHandler</td><td>MethodInterceptor</td></tr>
+        <tr><td>接口要求</td><td>通过接口暴露待代理方法</td><td>可以没有接口</td></tr>
+        <tr><td>类型边界</td><td>代理不能强转为目标实现类</td><td>代理是目标类的子类型</td></tr>
+        <tr><td>final 限制</td><td>目标实现类或实现方法为 final 仍可通过接口代理调用</td><td>不能代理 final 类，不能拦截 final 方法；private 方法也不能重写拦截</td></tr>
+      </tbody></table>
+      <p>不要死记“有接口就一定用 JDK”。Spring Framework 常规默认选择通常是有接口用 JDK、无接口用 CGLIB；Spring Boot AOP 自动配置默认倾向 CGLIB。Boot 中设置 spring.aop.proxy-target-class=false 后，有接口的示例才会切到 JDK；没有合适接口时仍需类代理，其他强制类代理配置也会影响结果。配置规则见 <a href="https://docs.spring.io/spring-boot/reference/features/aop.html" target="_blank" rel="noopener noreferrer">Spring Boot 官方文档</a>。</p>
+
+      <h2 id="aop-spring-proxy" data-toc="Bean 与自调用">五、Spring 管理、new 与自调用</h2>
+      <pre class="flow">容器注册并创建 Bean → 自动代理基础设施寻找适用的切面通知
+  → 为需要增强的 Bean 创建代理 → 调用方注入并使用 Bean 引用
+  → 外部方法调用经过代理 → 执行通知链与目标方法</pre>
+      <p>这是典型流程示意。自动代理由 BeanPostProcessor 等基础设施参与完成，并非所有 Bean 都会被代理。@Autowired 本身不负责创建 AOP 代理，构造器注入也可拿到同样的容器管理引用。</p>
+      <p>普通 new AopPracticeServiceImpl() 不会自动经过 Spring 的自动代理流程，因此通常没有 Spring AOP 增强；手动包装代理属于另一种情况。被 Spring 管理也不保证增强生效，还需切面启用、表达式匹配、调用入口和方法可代理。</p>
+      <pre><code>// 目标类内部
+public String outer(String name) {
+    return this.hello(name);
+}</code></pre>
+      <p>外部调用代理的 outer() 可以触发 outer 对应通知；目标对象内部 this.hello() 绕过代理，hello 不会再触发一轮通知。即使省略 this，结果也相同，JDK 与 Spring CGLIB 代理都有这个边界。</p>
+      <p>优先把需要独立增强的方法提取到另一个 Spring Bean，通过注入调用。自注入或 AopContext.currentProxy() 会增加耦合和配置成本，不作为初学默认方案。事务场景还要区分“内部方法没有新触发通知”与“外层已有事务”：后者仍可能覆盖内部数据库操作。</p>
+      <p class="jump-row"><button class="jump-link" type="button" data-id="springboot-transaction-bean/transaction-self-invocation">对照实验：事务自调用 →</button></p>
+      <p>代理与自调用边界参考 <a href="https://docs.spring.io/spring-framework/reference/core/aop/proxying.html" target="_blank" rel="noopener noreferrer">Spring Framework 代理机制</a>；通知语义参考 <a href="https://docs.spring.io/spring-framework/reference/core/aop/ataspectj/advice.html" target="_blank" rel="noopener noreferrer">官方通知说明</a>。</p>
+
+      <h2 id="aop-utils-practice" data-toc="AopUtils 代理检查">六、下一步练习：用 AopUtils 判断代理类型</h2>
+      <p>为了观察两种代理，准备一个带接口的无数据库练习 Service。下列三个 public 类型分别存为独立 Java 文件；按文件顶部包名放置，主启动类位于 com.example.useradmin 或配置了对应扫描范围。</p>
+      <pre><code>// service/AopPracticeService.java
+package com.example.useradmin.service;
+
+public interface AopPracticeService {
+    String hello(String name);
+    String fail();
+    String outer(String name);
+}</code></pre>
+      <pre><code>// service/impl/AopPracticeServiceImpl.java
+package com.example.useradmin.service.impl;
+
+import com.example.useradmin.service.AopPracticeService;
+import org.springframework.stereotype.Service;
+
+@Service
+public class AopPracticeServiceImpl implements AopPracticeService {
+    public String hello(String name) {
+        return "Hello, " + name;
+    }
+    public String fail() {
+        throw new IllegalStateException("模拟失败");
+    }
+    public String outer(String name) {
+        return this.hello(name);
+    }
+}</code></pre>
+      <pre><code>// practice/ProxyCheckRunner.java
+package com.example.useradmin.practice;
+
+import com.example.useradmin.service.AopPracticeService;
+import org.springframework.aop.support.AopUtils;
+import org.springframework.boot.CommandLineRunner;
+import org.springframework.context.annotation.Profile;
+import org.springframework.stereotype.Component;
+
+@Component
+@Profile("aop-practice")
+public class ProxyCheckRunner implements CommandLineRunner {
+    private final AopPracticeService service;
+
+    public ProxyCheckRunner(AopPracticeService service) {
+        this.service = service;
+    }
+
+    @Override
+    public void run(String... args) {
+        System.out.println("运行时类型：" + service.getClass().getName());
+        System.out.println("Spring AOP：" + AopUtils.isAopProxy(service));
+        System.out.println("JDK：" + AopUtils.isJdkDynamicProxy(service));
+        System.out.println("CGLIB：" + AopUtils.isCglibProxy(service));
+        System.out.println("目标类型：" + AopUtils.getTargetClass(service).getName());
+        System.out.println(service.hello("Java"));
+    }
+}</code></pre>
+      <p>在 IDEA 启动参数中添加 --spring.profiles.active=aop-practice；已有 profile 可用逗号合并。Runner 只检查代理并调用无数据库的 hello，避免应用每次启动都执行删除用户练习。前面 main 中的手写示例需导入这里的接口和实现类。</p>
+      <ol>
+        <li>启用前文切面，保持 Boot 的默认类代理配置，重启后记录实际输出。</li>
+        <li>在 application.yml 设置下面属性，重启后再次记录，不只观察类名。</li>
+        <li>分别通过容器引用和普通 new 对象调用 hello，比较通知与返回值。</li>
+      </ol>
+      <pre><code>spring:
+  aop:
+    proxy-target-class: false</code></pre>
+      <table><thead><tr><th>实验条件</th><th>isAopProxy</th><th>isJdkDynamicProxy</th><th>isCglibProxy</th></tr></thead><tbody>
+        <tr><td>Boot 默认配置、切面生效</td><td>true</td><td>false</td><td>true</td></tr>
+        <tr><td>false 配置、有接口、无其他强制类代理配置</td><td>true</td><td>true</td><td>false</td></tr>
+        <tr><td>普通 new，未手动代理</td><td>false</td><td>false</td><td>false</td></tr>
+      </tbody></table>
+      <p>这是上述实验前提下的预期结果，尚非你的项目实测。JDK 代理应通过 AopPracticeService 接口注入，按实现类注入可能失败。AopUtils 检查的是 Spring AOP 代理，不能用它判断所有手写动态代理；isAopProxy=true 也不代表每个方法都命中了日志切面。getTargetClass 返回目标类型，不是解包取得目标对象。接口说明见 <a href="https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/aop/support/AopUtils.html" target="_blank" rel="noopener noreferrer">AopUtils 官方 API</a>。</p>
+
+      <h2 id="aop-acceptance" data-toc="阶段综合验收">七、综合验收：用现象解释执行路径</h2>
+      <p>只使用本篇无数据库 Service 即可完成首轮验收。通过注入的接口调用，观察返回值、异常和方法名日志；失败用例在独立测试中运行，或在 Runner 中单独捕获预期异常，避免中断后续观察。</p>
+      <table><thead><tr><th>操作</th><th>应验证的现象</th></tr></thead><tbody>
+        <tr><td>hello("Java")</td><td>返回 Hello, Java；正常返回通知执行，异常通知不执行</td></tr>
+        <tr><td>fail()</td><td>IllegalStateException 继续传给调用方；异常通知和 finally 执行，正常返回通知不执行</td></tr>
+        <tr><td>outer("Java")</td><td>outer 有通知，内部 hello 不产生额外一轮通知</td></tr>
+        <tr><td>普通 new 后调用 hello</td><td>业务结果相同，自动切面日志不出现</td></tr>
+        <tr><td>切换两种代理配置</td><td>记录 AopUtils 三个判断值并解释接口注入要求</td></tr>
+        <tr><td>复盘已做的 CGLIB 删除用户练习</td><td>能指出 create、拦截回调、invokeSuper 与返回值位置；实际重做时只用测试数据</td></tr>
+      </tbody></table>
+      <p><strong>通过标准：</strong>能独立写出切点和一次 proceed 调用，保留返回值与异常，并用日志解释正常、异常、自调用、两类代理的结果。AOP 记录失败不能证明数据库已回滚；数据库事务仍按事务篇的实验验收。</p>
+
+      <h2 id="aop-progress" data-toc="学习进度与复习">八、当前进度与面试复习</h2>
+      <p>按本次提供的学习记录归档，完成状态保持原样：</p>
+      <ul>
+        <li>已完成：AOP 基本概念、execution 表达式、五种通知、环绕通知代码练习。</li>
+        <li>已完成：JDK 动态代理、CGLIB 动态代理、删除用户 CGLIB 实战练习。</li>
+        <li>待完成：AopUtils 代理检查、Spring AOP 综合验收、面试问答复习。</li>
+      </ul>
+      <p>下一步先完成代理检查，保存配置和实际输出，再按上一节逐项验收。能解释现象后再进入下一模块，具体模块结合项目进度决定。</p>
+      <p>复习时先口述五题：AOP 解决什么问题？@After 与 @AfterReturning 有何区别？JDK 与 CGLIB 如何选择？为什么普通 new 没有自动增强？什么是自调用？参考回答集中在 Spring 面试篇，避免重复维护。</p>
+      <p class="jump-row"><button class="jump-link" type="button" data-id="interview-spring-boot/interview-aop">复习：AOP 与代理面试问答 →</button><button class="jump-link" type="button" data-id="springboot-transaction-bean">联系实践：事务与 Bean →</button></p>
+    `,
+  },
+  {
     id: "springboot-transaction-bean",
     category: "Spring Boot 开发",
     order: 90,
     title: "Spring 事务与 Bean：从回滚实验理解代理",
     summary: "用异常、try-catch、自调用和跨 Bean 调用验证事务何时生效",
     related: [
+      "springboot-aop-dynamic-proxy",
       "java-spring-annotations",
       "springboot-business-exception",
       "springboot-transaction-propagation",
@@ -4570,6 +4832,7 @@ private String password; // 不序列化到 JSON</code></pre>
       <pre><code>@Aspect
 @Around / @Before / @After</code></pre>
       <p>常用于：操作日志、接口耗时、权限、统一审计。</p>
+      <p class="jump-row"><button class="jump-link" type="button" data-id="springboot-aop-dynamic-proxy">专题：五种通知、动态代理与 AopUtils 练习 →</button></p>
 
       <h2 id="ann-priority" data-toc="优先掌握清单">目前最应该先掌握的</h2>
       <p>别一次背几十个。做 Spring Boot 项目先牢记：</p>
@@ -5325,8 +5588,9 @@ a.equals(b)  // true：内容相同</code></pre>
     category: "Java 后端面试",
     order: 40,
     title: "Spring 与 Spring Boot 常见面试题",
-    summary: "IOC、自动配置、请求链路、事务和拦截机制",
+    summary: "IOC、自动配置、AOP 动态代理、请求链路、事务和拦截机制",
     related: [
+      "springboot-aop-dynamic-proxy",
       "java-spring-annotations",
       "springboot-user-admin-crud",
       "springboot-result-validation",
@@ -5372,6 +5636,36 @@ a.equals(b)  // true：内容相同</code></pre>
         <p>请求先由内嵌 Tomcat 接收，再进入 Spring MVC 的 DispatcherServlet。它根据 HandlerMapping 找到 Controller 方法，通过参数解析器处理 PathVariable、RequestParam、RequestBody 等参数，必要时由消息转换器把 JSON 反序列化为对象。Controller 调用 Service 和 Mapper，返回值再由消息转换器序列化为 JSON。</p>
       </blockquote>
       <p><strong>项目联系：</strong>统一响应 Result 最终仍由 Jackson 转成 JSON；@Valid 在参数绑定后执行校验。</p>
+        </div>
+      </details>
+
+      <h2 id="interview-aop" data-toc="AOP 与通知">AOP 有什么作用？@After 和 @AfterReturning 有什么区别？</h2>
+      <details class="interview-answer">
+        <summary>查看参考答案</summary>
+        <div class="interview-answer-content">
+          <p>AOP 把日志、权限、事务等公共逻辑从业务代码中分离。Spring AOP 通过代理把通知串在目标方法调用前后，例如为 user-admin 的 Service 统一记录耗时。@After 具有 finally 语义，无论正常返回还是异常退出都会执行；@AfterReturning 只在正常返回时执行，@AfterThrowing 用于异常退出。</p>
+          <p><strong>追问：</strong>@Around 的 proceed() 继续后续通知链，通常最终执行目标方法。普通日志增强应调用一次并返回原结果，异常应继续抛出；耗时放在 finally 中，避免只记录成功请求。使用 AspectJ 注解不代表采用了字节码织入。</p>
+          <p class="jump-row"><button class="jump-link" type="button" data-id="springboot-aop-dynamic-proxy/aop-advice">原理与代码：五种通知 →</button></p>
+        </div>
+      </details>
+
+      <h2 id="interview-aop-proxy" data-toc="JDK 与 CGLIB 代理">JDK 动态代理和 CGLIB 有何区别？Spring 如何选择？</h2>
+      <details class="interview-answer">
+        <summary>查看参考答案</summary>
+        <div class="interview-answer-content">
+          <p>JDK 代理实现接口，通过 InvocationHandler 接收调用；CGLIB 生成目标类子类，通过方法拦截器增强。JDK 代理通过接口使用，不能强转为目标实现类；CGLIB 不能代理 final 类，也不能拦截 final、private 方法。</p>
+          <p>Spring Framework 常规默认选择通常是有接口用 JDK、无接口用 CGLIB，但 Spring Boot AOP 自动配置默认使用类代理。不能仅凭目标类实现了接口断言代理类型；应检查实际版本与配置，并用 AopUtils.isAopProxy、isJdkDynamicProxy、isCglibProxy 验证。目标类为 final 不妨碍它经接口使用 JDK 代理。</p>
+          <p class="jump-row"><button class="jump-link" type="button" data-id="springboot-aop-dynamic-proxy/aop-utils-practice">动手验证：AopUtils 代理检查 →</button></p>
+        </div>
+      </details>
+
+      <h2 id="interview-aop-self" data-toc="new 与自调用">为什么自己 new 的对象没有自动增强？什么是自调用问题？</h2>
+      <details class="interview-answer">
+        <summary>查看参考答案</summary>
+        <div class="interview-answer-content">
+          <p>普通 new 对象未经过 Spring 容器的自动代理流程，所以通常没有 Spring AOP 增强。容器中的目标对象通过 this 调用自己的另一个方法，同样绕过代理，内部调用不会再次触发通知；Spring 的 JDK 与 CGLIB 代理都有这个边界。</p>
+          <p><strong>项目联系：</strong>outer() 内调用 hello() 时，外部经过代理调用 outer 能触发对应通知，内部 hello 不会额外触发。优先把需要独立增强的方法放到另一个 Bean，通过注入调用。若 outer 已有事务，内部数据库操作仍可能参与外层事务，因此不能直接说“自调用就完全没有事务”。</p>
+          <p class="jump-row"><button class="jump-link" type="button" data-id="springboot-aop-dynamic-proxy/aop-spring-proxy">原理：Bean 与自调用 →</button></p>
         </div>
       </details>
 
