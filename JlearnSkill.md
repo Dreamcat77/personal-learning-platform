@@ -7,50 +7,41 @@
 > 后端基础仍需逐步夯实，希望能够看懂、审查、修改 AI
 > 生成的代码，并逐步具备独立开发能力。
 
-## 当前进度快照（更新于 2026-12-10）
+## 当前进度快照（更新于 2026-12-14）
 
-**当前阶段：Spring AOP 与动态代理收尾。下一课从 `AopUtils` 代理检查开始，不从 AOP 概念重新讲起。**
+**当前阶段：Spring AOP 与动态代理阶段已按学习档案完成验收。下一阶段进入 Java 集合底层与 HashMap，尚未开始本阶段验收。**
 
 ### 项目背景与已有学习记录
 
-- 当前教学载体是 `user-admin` Java 后端项目，围绕 Spring Boot、MyBatis、MySQL 的用户管理功能学习。
-- 已有 CRUD、分页、条件查询、统一响应、参数校验、异常处理与事务相关学习记录；具体接口和方法签名以实际项目代码为准。
-- 测试专项已有 JUnit 5、Mockito、Service 单元测试、MockMvc 和真实数据库集成测试记录，当前回到 Java 基础与核心框架主线，不继续扩展低频测试细节。测试结束后的独立回滚核验仍待确认，不写成已验证。
-- Java 面向对象基础已有阶段练习记录；集合与泛型已完成 ArrayList、HashSet、HashMap 基本操作、Box 与 echo 练习，以及项目 Result、分页与通配符阅读。泛型基础、Result 泛型、泛型通配符最终验收记录分别为 3/3；这不代表集合底层或全部 Java 基础已经掌握。
-- 学习笔记归档在本仓库 `data.js`，通过 `index.html` 阅读。这里是知识站，真实 Java 代码在独立的 `user-admin` 项目中；整理笔记不等于已在 Java 项目运行验证。
+- 教学项目为独立的 `user-admin`，技术栈为 Java 21、Spring Boot 3.5.6、MyBatis、MySQL。
+- 已有 CRUD、分页、条件查询、统一响应、参数校验、异常处理与事务学习记录。
+- 测试基础已涉及 JUnit 5、Mockito、MockMvc 与数据库集成测试，暂不扩展低频细节。数据库独立回滚核验仍待确认，不能用 AOP 日志代替。
+- 面向对象、ArrayList / HashSet / HashMap 基本操作、Box、echo、Result、分页与通配符已有练习记录，泛型相关三轮最终验收各为 3/3。集合底层仍是下一阶段。
+- 学习笔记在 `data.js`，本仓库是静态知识站。本次状态来自 2026-12-14 上传档案，不表示在此仓库运行过 Java 项目。
 
 ### Spring AOP 本阶段状态
 
-按学习者提供的记录，已完成：
+按学习档案，以下已完成并通过：
 
-- [x] AOP 基本概念与 `execution` 切入点表达式。
-- [x] 五种通知：`@Before`、`@AfterReturning`、`@AfterThrowing`、`@After`、`@Around`。
-- [x] 环绕通知代码练习：`ProceedingJoinPoint`、`proceed()`、返回业务结果。
-- [x] JDK 动态代理：`Proxy.newProxyInstance()`、`InvocationHandler`、反射调用目标方法。
-- [x] CGLIB 动态代理：`Enhancer`、`MethodInterceptor`、`invokeSuper()`。
-- [x] 删除用户 CGLIB 实战练习。
+- [x] AOP 概念、execution、五种通知、@Pointcut 抽取与运行。
+- [x] 环绕通知、保留返回值、异常继续抛出、finally 耗时。
+- [x] JDK / CGLIB 原理与代码练习、删除用户 CGLIB 实战。
+- [x] AopUtilsTest 检查 AopPracticeService、UserAction、AddUserAction。
+- [x] 默认 CGLIB 与 proxy-target-class=false 后有接口 Bean 使用 JDK 的切换验证。
+- [x] this.testAround() 自调用与 AopCallerService 跨 Bean 调用对照。
+- [x] 五道面试题及纠错复盘。已复习不等于所有表述无需巩固。
 
-尚待完成或验收：
-
-- [ ] 在真实 Spring 项目中使用 `AopUtils` 判断代理类型，并记录实际输出。
-- [ ] Spring AOP 综合验收：正常返回、异常退出、普通 `new`、自调用、代理类型切换。
-- [ ] AOP 面试问答复习，先独立口述，再检查与补充。
-
-**进度边界：** 知识站已补充异常处理、Spring Boot 代理选择、自调用、`AopUtils` 示例与验收清单。这些新增说明和预期结果尚不能视为学习者已经练习、理解或通过验收。
+持续复习：AOP 代理创建过程、Framework 与 Boot 默认配置区别、JDK 反射、CGLIB 子类、事务传播、自调用和三种结束通知。
+面试原答与纠正保存在 Spring 面试篇，包括把 DI 与 AOP 混淆、误记 @AfterReturning 的纠正。
 
 ### 下一课的具体安排
 
-1. 先确认 `user-admin` 当前接口、实现类、包路径与 Spring Boot 版本，只检查开展练习必需的信息。
-2. 说明 `AopUtils.isAopProxy()`、`isJdkDynamicProxy()`、`isCglibProxy()` 的作用，再让学习者在一个受控练习入口打印注入对象的判断结果；可补充 `getTargetClass()` 对照目标类型。
-3. 先观察当前配置，再在有接口的练习 Service 上切换 `spring.aop.proxy-target-class=false`，重启并比较。JDK 代理通过接口注入，不能仅凭“实现了接口”推断实际代理类型。
-4. 检查学习者提交的代码与实际日志，解释结果；不能直接把知识站中的预期输出当作实测。
-5. 代理检查通过后，再安排综合验收和面试复习；阶段通过后，结合项目与薄弱点选择下一个 Java 后端模块。
+1. 从 HashMap 的用途和数组、链表、红黑树概览开始，结合已有 Map 基本操作。
+2. 先逐行解释一小段代码，再提供带 TODO 的半成品，让学习者独立补全并检查。
+3. 后续按 put、get、hashCode 与冲突、equals 约定、链表与红黑树、扩容和面试题推进。
+4. 最后独立完成 LeetCode 1 两数之和，未提交代码和验证前不标记通过。
 
-综合验收重点：环绕通知保留返回值，异常继续抛出，总耗时在 `finally` 中记录；普通日志增强只调用一次 `proceed()`；Spring AOP 的同类自调用绕过代理，JDK 与 Spring CGLIB 都有这个边界。内部方法未再次触发事务通知，不等于外层已有事务也消失。
-
-首轮优先使用无数据库副作用的练习方法。已完成的删除用户练习以复盘为主，需要重做时只使用可恢复的测试数据。
-
-学习入口：`index.html#springboot-aop-dynamic-proxy`；面试复习入口：`index.html#interview-spring-boot`。
+学习入口：`index.html#springboot-aop-dynamic-proxy`；面试入口：`index.html#interview-spring-boot`。
 
 ------------------------------------------------------------------------
 
@@ -495,16 +486,15 @@ AI
 帮助我成长为一名具备实际 Java 后端项目开发能力、能够理解和审查 AI
 代码、能够应对 Java 后端技术面试的开发者。
 
-**九、当前进度与本次起点（2026-12-10）**
+**九、当前进度与本次起点（2026-12-14）**
 
-- 当前使用 `user-admin` 项目，已学习用户管理业务、事务和必要测试；测试专项暂时收尾，继续 Java 基础与 Spring 核心主线。
-- 已有面向对象基础练习记录；集合与泛型已完成基本操作、Box、echo、Result 与分页泛型、通配符练习。不要把这理解为已经掌握集合底层、JVM 或并发。
-- Spring AOP 已完成基本概念、execution、五种通知、环绕通知、JDK / CGLIB 动态代理，以及删除用户 CGLIB 实战练习。
-- **尚未完成：AopUtils 代理检查、Spring AOP 综合验收、面试问答复习。** 笔记中已补充示例和预期结果，但还没有本轮实测与验收记录。
-- 下一课只安排一个明确练习：在 Spring 项目中检查注入对象的代理类型，提交代码与实际输出后再继续。切换 JDK / CGLIB 时结合项目版本、接口与配置解释结果。
-- 重点待复核：环绕通知的返回值与异常、finally 耗时、自调用绕过代理，以及 Spring Framework 常规代理选择与 Spring Boot 自动配置默认值的区别。
-- 学习笔记在本仓库 `data.js`，当前专题为 `springboot-aop-dynamic-proxy`，复习入口为 `interview-spring-boot`；真实 Java 项目与静态知识站应区分。
-- 本段是当前交接快照，后续以学习者新提交的代码、日志、回答与确认更新状态，不能因为材料中有答案就自动标记通过。
+- user-admin 使用 Java 21、Spring Boot 3.5.6、MyBatis、MySQL，继续后端核心主线，测试专项不扩张。
+- AOP 阶段已按上传档案通过概念、五种通知、Pointcut、环绕通知、异常传播、JDK / CGLIB、AopUtils、代理切换、自调用与跨 Bean 练习，并完成五道面试复盘。
+- 持续复习代理创建、Framework / Boot 默认配置、反射与继承、通知区别和事务传播。数据库独立回滚核验仍待确认。
+- 下一阶段是 HashMap 底层，尚未验收。先讲一小段代码，再给 TODO 练习，依次推进数据结构、put/get、hashCode/equals、冲突、树化、扩容、面试题和两数之和。
+- 泛型与集合基本操作已有验收，不代表 HashMap 底层已掌握。
+- 知识站专题为 springboot-aop-dynamic-proxy，面试入口为 interview-spring-boot。真实 Java 项目独立于此站。
+- 以后按新提交的代码、日志、回答和确认更新进度，示例与预期输出不能直接记作实测。
 
 现在请先读取我们已有的学习进度和项目背景，判断我目前处于哪个阶段，再从当前进度继续，不要擅自从零开始，也不要重复已经掌握的内容。
 
