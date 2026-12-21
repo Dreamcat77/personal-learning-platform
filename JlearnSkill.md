@@ -21,7 +21,7 @@
 
 ### Spring AOP 与动态代理状态
 
-按学习者记录，已完成：
+按学习者 2026-12-21 记录，已完成：
 
 - [x] AOP 基本概念、`execution` 切入点表达式与命名切点。
 - [x] 五种通知：`@Before`、`@AfterReturning`、`@AfterThrowing`、`@After`、`@Around`。
@@ -33,6 +33,8 @@
 
 - [ ] `AopUtils` / JDK-CGLIB 实测以真实测试代码和日志为准，不能只凭笔记示例标记通过。
 - [ ] Spring AOP 综合验收与 AOP 面试问答复习。
+
+说明：早期 2026-12-14 档案曾记录 `AopUtilsTest`、代理类型切换和五道面试纠错，相关内容已保留在知识站与 Spring 面试篇；最新记录仍将其列为待复核项，不能仅凭档案标题标记最终通过。
 
 ### HashMap 专题状态
 
