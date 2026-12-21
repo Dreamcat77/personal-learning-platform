@@ -2496,7 +2496,7 @@ PageResult&lt;User&gt; pageResult;
     order: 26,
     title: "Java 集合与泛型：从用户名单到分页响应",
     summary: "练习 List、Set、Map、Box、静态泛型方法与通配符",
-    related: ["interview-collections-generics", "java-oop-user-actions", "springboot-result-validation", "springboot-mybatis-pagination"],
+    related: ["interview-collections-generics", "java-hashmap-internals", "java-oop-user-actions", "springboot-result-validation", "springboot-mybatis-pagination"],
     content: `
       <span class="article-tag">Java 基础与数据交互 · 阶段练习</span>
       <h1>Java 集合与泛型：从用户名单到分页响应</h1>
@@ -2551,6 +2551,7 @@ for (Map.Entry&lt;Long, User&gt; entry : userMap.entrySet()) {
     System.out.println(value.getUsername());
 }</code></pre>
       <p>同一个键再次 put 会替换旧值，映射数量不变；不同键可以指向相同值。containsKey 检查键是否存在，entrySet() 适合同时遍历键和值。HashMap 在哈希分布良好时平均查找开销为 O(1)。Map 属于 Java 集合框架，接口层次独立于 Collection。</p>
+      <p class="jump-row"><button class="jump-link" type="button" data-id="java-hashmap-internals">深入：HashMap 哈希冲突、put/get 与 getNode() 源码 →</button></p>
 
       <h2 id="generics-box" data-toc="Box 与 echo">类型参数可以属于类，也可以属于方法</h2>
       <pre><code>public class Box&lt;T&gt; {
@@ -2601,12 +2602,269 @@ public static &lt;T&gt; Result&lt;T&gt; success(String message, T data)</code></
     `,
   },
   {
+    id: "java-hashmap-internals",
+    category: "Java 基础与数据交互",
+    order: 27,
+    title: "HashMap 原理与实践：哈希定位、put/get 与 getNode 源码",
+    summary: "从哈希冲突、equals/hashCode 到 put/get、扩容与 Java 21 getNode() 源码",
+    related: ["java-collections-generics", "interview-collections-generics", "interview-hashmap", "interview-java-language-basics"],
+    content: `
+      <span class="article-tag">Java 基础与数据交互 · 源码阅读与实战</span>
+      <h1>HashMap 原理与实践：哈希定位、put/get 与 getNode 源码</h1>
+      <p class="lead">从“用 Key 查 Value”出发，理解哈希冲突、equals/hashCode 约定，再读懂 Java 21 HashMap 的 put、get 与 getNode() 主要查找流程。本篇同时记录已完成练习、面试速记入口和尚未提交的订单统计练习。</p>
+
+      <h2 id="hashmap-features" data-toc="基本特点">一、HashMap 的基本特点</h2>
+      <ul>
+        <li>HashMap 存储 Key-Value 键值对，Key 唯一；相同 Key 再次 put 会替换原来的 Value。</li>
+        <li>Value 可以重复，也可以为 null；HashMap 允许一个 null Key。</li>
+        <li>HashMap 不保证迭代顺序，也不是线程安全容器。</li>
+      </ul>
+      <p>和 ArrayList 对比：ArrayList 通常通过索引访问；HashMap 通过 Key 的哈希值定位桶，再按 Key 找到对应的 Value。按内容在 ArrayList 中查找通常需要遍历。</p>
+
+      <h2 id="hashmap-collision" data-toc="冲突与 equals/hashCode">二、哈希冲突与 equals/hashCode</h2>
+      <p>不同 Key 可能得到相同的哈希值，或最终定位到同一个桶，这就是哈希冲突。HashMap 使用链表处理桶中的多个节点；满足条件时可以树化为红黑树。</p>
+      <p>自定义对象作为 Key 时，需要按业务定义 equals() 和 hashCode()。例如规定两个 User 的 id 相同就视为相等：</p>
+      <pre><code>public class User {
+    private Long id;
+    private String username;
+
+    public User(Long id, String username) {
+        this.id = id;
+        this.username = username;
+    }
+
+    @Override
+    public boolean equals(Object obj) {
+        if (this == obj) {
+            return true;
+        }
+        if (!(obj instanceof User)) {
+            return false;
+        }
+        User other = (User) obj;
+        return Objects.equals(this.id, other.id);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(this.id);
+    }
+}</code></pre>
+      <p>必须遵守：</p>
+      <ul>
+        <li>如果 equals() 判断两个对象相等，它们的 hashCode() 必须相同。</li>
+        <li>hashCode() 相同，不代表 equals() 一定相等，可能只是哈希冲突。</li>
+        <li>HashMap 先利用哈希值定位，再用引用比较或 equals() 判断 Key。</li>
+        <li>参与相等判断的字段要谨慎选择；对象存入后，不应随意修改影响 equals() / hashCode() 的字段。</li>
+      </ul>
+      <p>补充区分：Objects.equals(a, b) 是静态方法，接收两个 Object 参数，可以安全处理 null，不需要先向下转型；向下转型是为了访问具体类型的成员。</p>
+      <p>记录中的自定义 User Key 练习结果：user1、user2 的 id 相同，按上述规则可以匹配到同一个 Value；user3 的 id 不同，查询结果为 null。</p>
+
+      <section class="dig">
+        <div class="dig-head">
+          <span class="dig-label">深挖</span>
+          <p class="dig-ask"><strong>疑问方向：</strong>Java 中 == 和 equals() 有什么区别？为什么 HashMap 里两种比较都会出现？</p>
+        </div>
+        <h2 id="hashmap-eq-vs-equals" data-toc="== 与 equals()">== 和 equals() 的区别</h2>
+        <p>核心区别：== 是运算符，比较“值或引用地址”；equals() 是方法，默认比较引用，但可以被重写为比较内容。</p>
+        <table><thead><tr><th>比较方式</th><th>基本类型</th><th>引用类型</th><th>能否重写</th></tr></thead><tbody>
+          <tr><td>==</td><td>比较值</td><td>比较是否指向同一个对象</td><td>不能</td></tr>
+          <tr><td>equals()</td><td>不适用</td><td>默认等价于 ==，重写后通常比较内容</td><td>可以</td></tr>
+        </tbody></table>
+        <pre><code>int a = 10;
+int b = 10;
+System.out.println(a == b); // true，比较基本类型的值
+
+String s1 = new String("hello");
+String s2 = new String("hello");
+System.out.println(s1 == s2);      // false，两个不同对象
+System.out.println(s1.equals(s2)); // true，String 重写后比较内容
+
+String s3 = "hello";
+String s4 = "hello";
+System.out.println(s3 == s4); // true，指向字符串常量池中的同一个对象</code></pre>
+        <p>equals() 定义在 Object 中，默认实现就是 <code>return this == obj;</code>。String、Integer 等类重写了它，改为比较内容。实际比较字符串时推荐使用 equals()，不要用 == 判断内容是否相同。</p>
+        <p>如果变量可能为 null，可用 Objects.equals(a, b) 或把常量放前面，避免空指针：</p>
+        <pre><code>Objects.equals(s1, s2);
+"hello".equals(s1);</code></pre>
+        <p>回到 HashMap：getNode() 先比较 hash，再用 == 快速判断是否为同一个 Key 引用，引用不同时再用 equals() 判断逻辑相等；重写 equals() 时通常也要同时重写 hashCode()，否则相等对象可能定位到不同桶。</p>
+      </section>
+
+      <h2 id="hashmap-put" data-toc="put 与扩容">三、put() 原理与扩容</h2>
+      <p>先完成一次哈希值与下标计算练习：</p>
+      <pre><code>String key = "Tom";
+
+int h = key.hashCode();
+int hash = h ^ (h &gt;&gt;&gt; 16);
+
+int capacity = 16;
+int index = (capacity - 1) &amp; hash;
+
+System.out.println("哈希原始值：" + h);
+System.out.println("扰动后的哈希值：" + hash);
+System.out.println("数组下标：" + index);</code></pre>
+      <p>代码练习已通过。对 "Tom"：String 的 hashCode() 为 84274，扰动结果为 84275，容量 16 时下标为 3。</p>
+      <p>put() 的大致流程：</p>
+      <ol>
+        <li>计算 Key 的哈希值。</li>
+        <li>若底层数组还未初始化，则先初始化。</li>
+        <li>根据哈希值计算数组下标。</li>
+        <li>检查桶中是否已有节点。</li>
+        <li>Key 已存在则替换 Value。</li>
+        <li>Key 不存在则新增节点；发生冲突时处理链表或红黑树。</li>
+        <li>更新元素数量，并检查是否需要扩容。</li>
+      </ol>
+      <p>HashMap 默认参数：默认初始容量 16；默认负载因子 0.75（不是 0.85）；初始扩容阈值 16 × 0.75 = 12。底层数组通常在首次插入时初始化，不是构造对象时一定创建；新增不同 Key 后 size 超过阈值会触发扩容，默认情况下容量通常翻倍。</p>
+      <table><thead><tr><th>场景</th><th>size 变化</th><th>是否因这次操作扩容</th></tr></thead><tbody>
+        <tr><td>已有 12 个不同 Key，再 put 已存在的 Tom</td><td>不变，只替换 Value</td><td>不会</td></tr>
+        <tr><td>已有 12 个不同 Key，再 put 新 Key Jack</td><td>12 → 13，超过阈值</td><td>会</td></tr>
+      </tbody></table>
+
+      <h2 id="hashmap-get" data-toc="get 与链表模拟">四、get() 原理与链表模拟</h2>
+      <p>get() 的基本流程：</p>
+      <ol>
+        <li>对查询 Key 计算哈希值，使用与 put() 一致的哈希规则。</li>
+        <li>根据 <code>(n - 1) &amp; hash</code> 定位桶。</li>
+        <li>检查桶中第一个节点。</li>
+        <li>若不匹配，继续查找链表或红黑树。</li>
+        <li>找到节点后返回 Value；找不到返回 null。</li>
+      </ol>
+      <p>平均情况下 HashMap 查找接近 O(1)，但不是所有情况都保证 O(1)：链表桶查找最坏可达 O(n)，树化桶查找通常为 O(log n)。</p>
+      <p>链表模拟练习：Node 保存 key、value 和指向下一个节点的 next，从头节点开始逐个比较 Key。</p>
+      <pre><code>public static Integer getValue(Node head, String key) {
+    Node current = head;
+
+    while (current != null) {
+        if (key.equals(current.key)) {
+            return current.value;
+        }
+        current = current.next;
+    }
+
+    return null;
+}</code></pre>
+      <p>链表数据为 Tom(18) → Jack(20) → Alice(22) → null。查询 Jack 返回 20；查询 Bob 返回 null，练习代码已通过。</p>
+      <p>面试回答方向：put/get 都计算哈希值，是为了用相同规则定位同一个桶；不能只靠 hashCode，因为不同 Key 可能哈希冲突，需要 equals 判断；冲突后通过链表或红黑树继续查找。回答时应补充具体查找步骤。</p>
+
+      <h2 id="hashmap-getnode" data-toc="getNode 源码">五、Java 21 HashMap.getNode() 源码阅读</h2>
+      <p>主要源码结构如下：</p>
+      <pre><code>final Node&lt;K,V&gt; getNode(Object key) {
+    Node&lt;K,V&gt;[] tab;
+    Node&lt;K,V&gt; first, e;
+    int n, hash;
+    K k;
+
+    if ((tab = table) != null
+            &amp;&amp; (n = tab.length) &gt; 0
+            &amp;&amp; (first = tab[(n - 1) &amp; (hash = hash(key))]) != null) {
+
+        if (first.hash == hash &amp;&amp;
+                ((k = first.key) == key ||
+                        (key != null &amp;&amp; key.equals(k)))) {
+            return first;
+        }
+
+        if ((e = first.next) != null) {
+            if (first instanceof TreeNode) {
+                return ((TreeNode&lt;K,V&gt;) first).getTreeNode(hash, key);
+            }
+
+            do {
+                if (e.hash == hash &amp;&amp;
+                        ((k = e.key) == key ||
+                                (key != null &amp;&amp; key.equals(k)))) {
+                    return e;
+                }
+            } while ((e = e.next) != null);
+        }
+    }
+
+    return null;
+}</code></pre>
+      <p>变量含义：</p>
+      <ul>
+        <li>tab：底层数组；first：桶中的第一个节点。</li>
+        <li>e：遍历后续节点时的当前节点；n：数组长度。</li>
+        <li>hash：查询 Key 的扰动哈希值；k：当前节点的 Key。</li>
+      </ul>
+      <p>复合 if 依次保证：数组存在且长度大于 0；计算桶下标并取出第一个节点；桶中第一个节点不为空。条件中的 &amp;&amp; 是短路与，前面的条件为 false 时，后面的表达式不会执行。</p>
+      <p>节点匹配顺序：先比较节点保存的 hash 与查询 hash；再判断引用是否相同（==）；引用不同时再用 equals() 判断逻辑相等。哈希值不同就可以排除当前节点，不必继续 equals 比较。</p>
+      <p>链表遍历时，first 保留桶的第一个节点，e 从 first.next 开始并不断执行 e = e.next；循环中检查的是 e.hash 和 e.key，不要始终检查 first。找到后返回 Node，全部找不到返回 null。</p>
+      <p>树化桶：first instanceof TreeNode 表示桶使用树节点结构，转型后调用 getTreeNode(hash, key)。红黑树查找源码尚未深入，不是当前必需掌握的细节。</p>
+      <p>getNode() 返回整个 Node，外层 get() 再提取 Value：</p>
+      <pre><code>public V get(Object key) {
+    Node&lt;K,V&gt; e;
+    return (e = getNode(key)) == null ? null : e.value;
+}</code></pre>
+      <p>三元表达式 <code>condition ? valueIfTrue : valueIfFalse</code> 等价于 if/else。</p>
+      <p>源码简化练习的核心逻辑：</p>
+      <pre><code>public static Node findNode(Node first, int hash, String key) {
+    if ((first.hash == hash)
+            &amp;&amp; ((first.key == key) || Objects.equals(first.key, key))) {
+        return first;
+    }
+
+    Node e = first.next;
+
+    while (e != null) {
+        if ((e.hash == hash) &amp;&amp; Objects.equals(e.key, key)) {
+            return e;
+        }
+        e = e.next;
+    }
+
+    return null;
+}</code></pre>
+      <p>练习检查结果：首节点检查、e 从 first.next 开始遍历、循环中比较 e.hash 与 e.key、返回 e、通过 e = e.next 移动、找不到返回 null，均正确。需要注意：作为独立方法尚未处理 first == null，真实 getNode() 在进入节点比较前已通过桶非空条件保护；若作为通用工具，应补空值检查。使用 Objects.equals() 是空值安全比较，与 JDK 源码的 <code>key != null &amp;&amp; key.equals(k)</code> 在这里目的相同。</p>
+      <p>源码理解小测 3/3 正确：hash 不同不需要 equals 比较（短路与）；first 保留首节点，e 负责遍历；遍历结束找不到 Key，返回 null。</p>
+
+      <h2 id="hashmap-order-practice" data-toc="当前练习：订单统计">六、当前练习：订单数量统计</h2>
+      <p><strong>状态：已布置，尚未提交代码。</strong>练习文件位于 user-admin 项目的 <code>user-admin/src/main/java/com/example/useradmin/practice/OrderCountPractice.java</code>。</p>
+      <p>需求数据：</p>
+      <pre><code>Long[] userIds = {1L, 2L, 1L, 3L, 1L, 2L};</code></pre>
+      <p>期望输出：</p>
+      <pre class="flow">用户 1：3 个订单
+用户 2：2 个订单
+用户 3：1 个订单</pre>
+      <p>建议数据结构：<code>HashMap&lt;Long, Integer&gt;</code>。课上已经讲解过的核心逻辑：</p>
+      <pre><code>Integer count = orderCountMap.get(userId);
+
+if (count == null) {
+    count = 0;
+}
+
+count++;
+
+orderCountMap.put(userId, count);</code></pre>
+      <p>独立完成时的 TODO：</p>
+      <ol>
+        <li>创建 HashMap。</li>
+        <li>遍历 userIds。</li>
+        <li>取出当前用户 ID。</li>
+        <li>查询当前订单数量。</li>
+        <li>如果为 null，初始化为 0。</li>
+        <li>数量加一。</li>
+        <li>保存回 HashMap。</li>
+        <li>打印统计结果。</li>
+      </ol>
+      <p>待回答的面试问题：为什么这里使用 HashMap，而不是 ArrayList？为什么 get() 查询不到用户时会返回 null？为什么需要先判断 null 再执行 count++？</p>
+      <p>完成后进行 HashMap 综合验收；通过后整理 HashMap 专题总结，不要无限深入红黑树细节。</p>
+
+      <h2 id="hashmap-progress" data-toc="进度与下一步">七、学习进度与下一步</h2>
+      <p><strong>已完成：</strong>HashMap 基本使用、哈希冲突、equals/hashCode、自定义对象作为 Key、put/get 简化原理练习、链表模拟、Java 21 getNode() 主要链表查找结构源码阅读与简化练习。</p>
+      <p><strong>尚待完成：</strong>订单数量统计练习提交、HashMap 综合业务练习与模块综合验收；红黑树查找源码暂不深入。</p>
+      <p>HashMap 综合验收后，集合专项暂时收尾，回到 Java 后端主线：先补 Java 异常处理、常用 API 和集合巩固，再学习反射与注解、Spring IoC / DI / Bean 生命周期、Spring Boot 自动配置、Spring MVC 请求流程、MyBatis 与 MySQL，并逐步把知识放进 user-admin 的真实业务功能中。测试专项按必要范围控制投入。</p>
+      <p>面试自测与复习入口：</p>
+      <p class="jump-row"><button class="jump-link" type="button" data-id="interview-hashmap">面试练习：HashMap 高频十二问 →</button><button class="jump-link" type="button" data-id="java-collections-generics">前置：Java 集合与泛型 →</button><button class="jump-link" type="button" data-id="interview-java-language-basics/interview-equals">复习：==、equals 与 hashCode →</button></p>
+    `,
+  },
+  {
     id: "interview-collections-generics",
     category: "Java 后端面试",
     order: 120,
     title: "面试练习：Java 集合与泛型八问",
     summary: "从名单去重、Map 键覆盖练到泛型重载与 PECS",
-    related: ["java-collections-generics", "interview-java-core"],
+    related: ["java-collections-generics", "java-hashmap-internals", "interview-hashmap", "interview-java-core"],
     content: `
       <span class="article-tag">Java 后端面试 · 面试练习</span>
       <h1>面试练习：Java 集合与泛型八问</h1>
@@ -2641,7 +2899,70 @@ public static &lt;T&gt; Result&lt;T&gt; success(String message, T data)</code></
       <h2 id="cg-quiz-wildcards" data-toc="上界与下界">一个方法读出任意数字，另一个往列表放整数，各用哪种通配符？</h2>
       <p class="interview-hint">提示：从调用方可能传入的列表类型出发。</p>
       <details class="interview-answer"><summary>查看参考答案</summary><div class="interview-answer-content"><p>读数字可接收 List&lt;? extends Number&gt;，读出的值能赋给 Number。添加整数可接收 List&lt;? super Integer&gt;，包括可写的 List&lt;Object&gt;。从后者读出的元素只能保证是 Object。</p></div></details>
-      <p class="jump-row"><button class="jump-link" type="button" data-id="java-collections-generics">回到阶段笔记 →</button></p>
+      <p class="jump-row"><button class="jump-link" type="button" data-id="java-collections-generics">回到阶段笔记 →</button><button class="jump-link" type="button" data-id="java-hashmap-internals">深入：HashMap 原理与实践 →</button><button class="jump-link" type="button" data-id="interview-hashmap">继续：HashMap 高频十二问 →</button></p>
+    `,
+  },
+  {
+    id: "interview-hashmap",
+    category: "Java 后端面试",
+    order: 125,
+    title: "面试练习：HashMap 高频十二问",
+    summary: "从 Key 特点、哈希冲突、put/get 到 getNode() 源码追问",
+    related: ["java-hashmap-internals", "interview-collections-generics", "interview-java-core", "interview-java-language-basics"],
+    content: `
+      <span class="article-tag">Java 后端面试 · 面试练习</span>
+      <h1>面试练习：HashMap 高频十二问</h1>
+      <p class="lead">先独立回答，再展开参考答案。原理、源码和练习过程见 HashMap 专题文章。</p>
+
+      <h2 id="hm-quiz-key-value" data-toc="Key 与 Value">HashMap 的 Key 和 Value 有什么特点？</h2>
+      <p class="interview-hint">提示：从唯一性、null 和顺序考虑。</p>
+      <details class="interview-answer"><summary>查看参考答案</summary><div class="interview-answer-content"><p>Key 唯一，相同 Key 再次 put 会替换 Value；Value 可以重复。HashMap 允许一个 null Key 和多个 null Value，不保证迭代顺序，也不是线程安全的。</p></div></details>
+
+      <h2 id="hm-quiz-collision" data-toc="哈希冲突">HashMap 如何处理哈希冲突？</h2>
+      <p class="interview-hint">提示：先定位桶，再比较 Key。</p>
+      <details class="interview-answer"><summary>查看参考答案</summary><div class="interview-answer-content"><p>先根据哈希值定位桶；桶中已有节点时比较 hash 和 Key。不同 Key 冲突时通过链表保存，满足条件时可树化为红黑树。</p></div></details>
+
+      <h2 id="hm-quiz-custom-key" data-toc="自定义 Key">为什么自定义对象作为 HashMap Key 通常需要重写 equals() 和 hashCode()？</h2>
+      <p class="interview-hint">提示：HashMap 分两步定位和比较。</p>
+      <details class="interview-answer"><summary>查看参考答案</summary><div class="interview-answer-content"><p>HashMap 先根据 hashCode 定位桶，再根据 equals 判断 Key 是否逻辑相等。若 equals 相等而 hashCode 不同，可能定位到不同桶，破坏查找约定。</p></div></details>
+
+      <h2 id="hm-quiz-contract" data-toc="equals 与 hashCode">equals() 和 hashCode() 有什么约定？</h2>
+      <p class="interview-hint">提示：区分两个方向是否都成立。</p>
+      <details class="interview-answer"><summary>查看参考答案</summary><div class="interview-answer-content"><p>如果两个对象 equals 相等，它们的 hashCode 必须相同；hashCode 相同不代表 equals 相等，可能只是哈希冲突。</p></div></details>
+
+      <h2 id="hm-quiz-put" data-toc="put 流程">HashMap 的 put() 大致流程？</h2>
+      <p class="interview-hint">提示：按“算哈希、定位桶、处理冲突、扩容”串起来。</p>
+      <details class="interview-answer"><summary>查看参考答案</summary><div class="interview-answer-content"><p>计算 Key 哈希并定位桶；桶为空则新增；桶不为空则比较 Key，相同替换 Value，不同则处理冲突；新增节点后更新 size 并检查扩容。</p></div></details>
+
+      <h2 id="hm-quiz-defaults" data-toc="默认参数">HashMap 默认容量和负载因子？</h2>
+      <p class="interview-hint">提示：负载因子不是 0.85。</p>
+      <details class="interview-answer"><summary>查看参考答案</summary><div class="interview-answer-content"><p>默认初始容量 16，默认负载因子 0.75，初始扩容阈值 12。底层数组通常在首次插入时初始化，不是构造对象时就一定创建。</p></div></details>
+
+      <h2 id="hm-quiz-resize" data-toc="扩容条件">替换已有 Key 的 Value 会触发扩容吗？</h2>
+      <p class="interview-hint">提示：看 size 是否增加。</p>
+      <details class="interview-answer"><summary>查看参考答案</summary><div class="interview-answer-content"><p>不会因为替换操作触发扩容，因为 size 不增加。新增不同 Key 才会增加 size，超过阈值时触发扩容。</p></div></details>
+
+      <h2 id="hm-quiz-get" data-toc="get 流程">HashMap 的 get() 如何查找？</h2>
+      <p class="interview-hint">提示：与 put 使用同一套哈希定位规则。</p>
+      <details class="interview-answer"><summary>查看参考答案</summary><div class="interview-answer-content"><p>使用查询 Key 计算哈希值并定位桶，先检查首节点；不匹配则继续查找链表或红黑树；找到后返回 Value，找不到返回 null。</p></div></details>
+
+      <h2 id="hm-quiz-why-equals" data-toc="为何还要 equals">为什么 get() 不能只靠 hashCode 判断 Key？</h2>
+      <p class="interview-hint">提示：不同 Key 可能落在同一个桶。</p>
+      <details class="interview-answer"><summary>查看参考答案</summary><div class="interview-answer-content"><p>哈希冲突时不同 Key 可能有相同哈希值，因此还需要通过 == / equals() 判断 Key 是否真正匹配。</p></div></details>
+
+      <h2 id="hm-quiz-complexity" data-toc="O(1) 从哪来">HashMap 的 get() 为什么平均是 O(1)？</h2>
+      <p class="interview-hint">提示：哈希分布与桶内节点数量。</p>
+      <details class="interview-answer"><summary>查看参考答案</summary><div class="interview-answer-content"><p>哈希分布较好时可以通过哈希值直接定位桶，桶内节点通常较少，因此平均查找接近 O(1)。冲突严重时成本会上升，链表最坏 O(n)，树化桶通常 O(log n)。</p></div></details>
+
+      <h2 id="hm-quiz-getnode-get" data-toc="Node 与 value">getNode() 返回 Node，get() 为什么还要取 value？</h2>
+      <p class="interview-hint">提示：看 getNode() 的返回类型。</p>
+      <details class="interview-answer"><summary>查看参考答案</summary><div class="interview-answer-content"><p>getNode() 负责定位并返回完整节点；外层 get() 从节点中提取 Value。节点还保存 Key、hash 和 next 等信息。</p></div></details>
+
+      <h2 id="hm-quiz-first-e" data-toc="first 与 e">first 和 e 有什么区别？</h2>
+      <p class="interview-hint">提示：谁保留桶的头节点，谁负责移动。</p>
+      <details class="interview-answer"><summary>查看参考答案</summary><div class="interview-answer-content"><p>first 指向桶的第一个节点并保留首节点；e 是遍历后续节点时使用的游标。遍历时移动 e，不应把 first 当作游标反复覆盖。</p></div></details>
+
+      <p class="jump-row"><button class="jump-link" type="button" data-id="java-hashmap-internals">回到专题：HashMap 原理与实践 →</button><button class="jump-link" type="button" data-id="java-collections-generics">前置：Java 集合与泛型 →</button></p>
     `,
   },
   {
@@ -4139,7 +4460,7 @@ AND age &amp;gt;= #{minAge}</code></pre>
     content: `
       <span class="article-tag">Spring Boot 开发 · 学习记录与实战</span>
       <h1>Spring AOP 与动态代理：通知、代理检查与阶段验收</h1>
-      <p class="lead">以 user-admin 的 Service 方法为练习对象，把日志、权限、事务、耗时统计等公共逻辑从业务代码中分离。实际开发为主，同时掌握代理原理和面试表达；本篇提供下一步练习，不代表这些练习已经完成。</p>
+      <p class="lead">以 user-admin 的 Service 方法为练习对象，把日志、权限、事务、耗时统计等公共逻辑从业务代码中分离。实际开发为主，同时掌握代理原理和面试表达；已完成练习与待完成练习在篇末分别标明，完成状态以实际代码、输出和验收为准。</p>
 
       <h2 id="aop-concepts" data-toc="核心概念">一、AOP 增强的是哪一段调用</h2>
       <p>AOP（面向切面编程）让公共逻辑在选定的方法执行前后运行，减少重复代码。Spring AOP 基于代理，连接点范围是方法执行；使用 AspectJ 注解语法并不等于启用了 AspectJ 字节码织入。</p>
@@ -4182,6 +4503,20 @@ public class LogAspect {
         <li>后面的 *.*：任意类的任意方法；括号里的 ..：任意数量、任意类型的参数。</li>
         <li>包名应替换为项目真实路径；表达式匹配不代表 private、final 等不可拦截的方法也能被增强。</li>
       </ul>
+      <p>重复使用的切入点可以抽取为命名切点，再在通知注解里通过方法名引用：</p>
+      <pre><code>@Pointcut("execution(* com.example.useradmin.service..*.page(..))")
+public void pagePointcut() {}
+
+@Before("pagePointcut()")
+public void beforeServiceMethod() {
+    System.out.println("即将执行page方法");
+}
+
+@AfterReturning("pagePointcut()")
+public void afterPageMethod() {
+    System.out.println("page 方法正常返回");
+}</code></pre>
+      <p>记录中的练习已反馈测试没有问题。同一切点技术上可以配置多个 @AfterReturning，但生产代码应避免无必要的重复日志。若增强没有生效，先检查包名和包路径是否拼对，例如把 example 误写成 examole，表达式就不会匹配。</p>
 
       <h2 id="aop-advice" data-toc="五种通知与异常">三、五种通知：区分正常返回与异常退出</h2>
       <table><thead><tr><th>注解</th><th>执行时机</th><th>注意</th></tr></thead><tbody>
@@ -4217,6 +4552,18 @@ public Object around(ProceedingJoinPoint joinPoint) throws Throwable {
         <li>return result 把后续调用的结果交还调用方；随意返回 null 会破坏返回值，基本类型返回值还可能报错。</li>
         <li>catch 后重新抛出，保留业务异常语义；吞掉异常可能让外层调用者或事务拦截器把失败当成正常返回。</li>
       </ul>
+      <p>异常继续传播的练习可以简化为只观察异常的环绕通知，方法声明 throws Throwable 是为了匹配 proceed() 可能抛出的异常类型：</p>
+      <pre><code>@Around("execution(* com.example.useradmin.service..AopPracticeService.testException(..))")
+public Object aroundException(ProceedingJoinPoint joinPoint) throws Throwable {
+    try {
+        Object result = joinPoint.proceed();
+        return result;
+    } catch (Throwable e) {
+        System.out.println("异常信息：" + e.getMessage());
+        throw e;
+    }
+}</code></pre>
+      <p>捕获异常后只打印、不重新抛出，会改变原始异常传播行为，让调用方以为方法正常结束；throw e 让调用方仍能感知失败。记录中提到曾因切入点包名拼写错误（如 examole）导致增强不生效，修正后才观察到预期日志。</p>
       <p>读取结果与异常可以写为下面两个方法，放入同一个切面。returning / throwing 名称必须与参数对应，argNames 显式声明绑定名；参数类型也会限制匹配范围。</p>
       <pre><code>@AfterReturning(pointcut = "serviceMethods()",
         returning = "result", argNames = "result")
@@ -4291,6 +4638,20 @@ public String outer(String name) {
 }</code></pre>
       <p>外部调用代理的 outer() 可以触发 outer 对应通知；目标对象内部 this.hello() 绕过代理，hello 不会再触发一轮通知。即使省略 this，结果也相同，JDK 与 Spring CGLIB 代理都有这个边界。</p>
       <p>优先把需要独立增强的方法提取到另一个 Spring Bean，通过注入调用。自注入或 AopContext.currentProxy() 会增加耦合和配置成本，不作为初学默认方案。事务场景还要区分“内部方法没有新触发通知”与“外层已有事务”：后者仍可能覆盖内部数据库操作。</p>
+      <p>跨 Bean 调用练习通过构造器注入目标 Bean，并由另一个 Bean 调用它：</p>
+      <pre><code>@Service
+public class AopCallerService {
+    public final AopPracticeService aopPracticeService;
+
+    public AopCallerService(AopPracticeService aopPracticeService) {
+        this.aopPracticeService = aopPracticeService;
+    }
+
+    public String callTestAround() {
+        return aopPracticeService.testAround();
+    }
+}</code></pre>
+      <p>记录中已完成构造器注入与调用测试：调用方注入的是容器中的代理引用，再通过它调用目标方法，调用可以经过代理。自调用现象也已用自己的话总结为“AOP 日志没执行，绕过了，但原始方法执行了”。不要简单说“Spring AOP 默认就是 CGLIB”；实际代理类型取决于配置、目标类和接口等因素。</p>
       <p class="jump-row"><button class="jump-link" type="button" data-id="springboot-transaction-bean/transaction-self-invocation">对照实验：事务自调用 →</button></p>
       <p>代理与自调用边界参考 <a href="https://docs.spring.io/spring-framework/reference/core/aop/proxying.html" target="_blank" rel="noopener noreferrer">Spring Framework 代理机制</a>；通知语义参考 <a href="https://docs.spring.io/spring-framework/reference/core/aop/ataspectj/advice.html" target="_blank" rel="noopener noreferrer">官方通知说明</a>。</p>
 
@@ -4381,11 +4742,13 @@ public class ProxyCheckRunner implements CommandLineRunner {
       <h2 id="aop-progress" data-toc="学习进度与复习">八、当前进度与面试复习</h2>
       <p>按本次提供的学习记录归档，完成状态保持原样：</p>
       <ul>
-        <li>已完成：AOP 基本概念、execution 表达式、五种通知、环绕通知代码练习。</li>
+        <li>已完成：AOP 基本概念、execution 表达式、五种通知、命名切点、环绕通知代码练习（保留返回值、finally 记录耗时、异常继续传播）。</li>
         <li>已完成：JDK 动态代理、CGLIB 动态代理、删除用户 CGLIB 实战练习。</li>
-        <li>待完成：AopUtils 代理检查、Spring AOP 综合验收、面试问答复习。</li>
+        <li>已完成：同类自调用绕过代理的现象验证；通过另一个 Spring Bean 构造器注入并调用 AOP 目标 Bean。</li>
+        <li>待确认：AopUtils / JDK-CGLIB 实测应以真实测试代码和日志为准，不能只凭笔记示例标记通过。</li>
+        <li>待完成：Spring AOP 综合验收、面试问答复习。</li>
       </ul>
-      <p>下一步先完成代理检查，保存配置和实际输出，再按上一节逐项验收。能解释现象后再进入下一模块，具体模块结合项目进度决定。</p>
+      <p>下一步先核对实际代理检查输出并保存配置与日志，再按上一节逐项验收。能解释现象后再进入下一模块；按最新学习记录，后续先收尾 HashMap 专题，再回到 Java 基础与 Spring 主线。</p>
       <p>复习时先口述五题：AOP 解决什么问题？@After 与 @AfterReturning 有何区别？JDK 与 CGLIB 如何选择？为什么普通 new 没有自动增强？什么是自调用？参考回答集中在 Spring 面试篇，避免重复维护。</p>
       <p class="jump-row"><button class="jump-link" type="button" data-id="interview-spring-boot/interview-aop">复习：AOP 与代理面试问答 →</button><button class="jump-link" type="button" data-id="springboot-transaction-bean">联系实践：事务与 Bean →</button></p>
     `,
@@ -5370,6 +5733,8 @@ where id=1 and version=1;</code></pre>
       "java-boolean-logic",
       "java-object-create-dto",
       "java-object-json-serialize",
+      "java-hashmap-internals",
+      "interview-hashmap",
       "interview-java-core",
       "interview-answer-framework",
     ],
@@ -5510,6 +5875,8 @@ a.equals(b)  // true：内容相同</code></pre>
     summary: "集合底层、异常体系、线程可见性和短路逻辑",
     related: [
       "interview-java-language-basics",
+      "java-hashmap-internals",
+      "interview-hashmap",
       "java-object-json-serialize",
       "java-object-create-dto",
       "java-boolean-logic",
@@ -5543,6 +5910,7 @@ a.equals(b)  // true：内容相同</code></pre>
       <p><strong>回答边界：</strong>平均时间接近 O(1)，但依赖合理 hash 分布；不要死背树化数字而解释不清机制。</p>
         </div>
       </details>
+      <p class="jump-row"><button class="jump-link" type="button" data-id="java-hashmap-internals">深入：HashMap put/get 与 getNode() 源码 →</button><button class="jump-link" type="button" data-id="interview-hashmap">专项练习：HashMap 高频十二问 →</button></p>
 
       <h2 id="interview-exception" data-toc="异常体系">受检异常和运行时异常有什么区别？</h2>
       <details class="interview-answer">

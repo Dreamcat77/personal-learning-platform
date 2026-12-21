@@ -7,50 +7,56 @@
 > 后端基础仍需逐步夯实，希望能够看懂、审查、修改 AI
 > 生成的代码，并逐步具备独立开发能力。
 
-## 当前进度快照（更新于 2026-12-10）
+## 当前进度快照（更新于 2026-12-21）
 
-**当前阶段：Spring AOP 与动态代理收尾。下一课从 `AopUtils` 代理检查开始，不从 AOP 概念重新讲起。**
+**当前阶段：HashMap 专题收尾。当前任务是完成 `OrderCountPractice.java` 订单数量统计，尚未提交代码；完成后做 HashMap 综合验收并整理专题总结。**
 
 ### 项目背景与已有学习记录
 
-- 当前教学载体是 `user-admin` Java 后端项目，围绕 Spring Boot、MyBatis、MySQL 的用户管理功能学习。
+- 当前教学载体是 `user-admin` Java 后端项目（Java 21、Spring Boot 3.5.6、MyBatis Starter 3.0.4），围绕用户管理功能学习。
 - 已有 CRUD、分页、条件查询、统一响应、参数校验、异常处理与事务相关学习记录；具体接口和方法签名以实际项目代码为准。
 - 测试专项已有 JUnit 5、Mockito、Service 单元测试、MockMvc 和真实数据库集成测试记录，当前回到 Java 基础与核心框架主线，不继续扩展低频测试细节。测试结束后的独立回滚核验仍待确认，不写成已验证。
-- Java 面向对象基础已有阶段练习记录；集合与泛型已完成 ArrayList、HashSet、HashMap 基本操作、Box 与 echo 练习，以及项目 Result、分页与通配符阅读。泛型基础、Result 泛型、泛型通配符最终验收记录分别为 3/3；这不代表集合底层或全部 Java 基础已经掌握。
+- 集合与泛型已完成 ArrayList、HashSet、HashMap 基本操作、Box 与 echo 练习，以及项目 Result、分页与通配符阅读；泛型基础、Result 泛型、泛型通配符最终验收记录分别为 3/3。
 - 学习笔记归档在本仓库 `data.js`，通过 `index.html` 阅读。这里是知识站，真实 Java 代码在独立的 `user-admin` 项目中；整理笔记不等于已在 Java 项目运行验证。
 
-### Spring AOP 本阶段状态
+### Spring AOP 与动态代理状态
 
-按学习者提供的记录，已完成：
+按学习者记录，已完成：
 
-- [x] AOP 基本概念与 `execution` 切入点表达式。
+- [x] AOP 基本概念、`execution` 切入点表达式与命名切点。
 - [x] 五种通知：`@Before`、`@AfterReturning`、`@AfterThrowing`、`@After`、`@Around`。
-- [x] 环绕通知代码练习：`ProceedingJoinPoint`、`proceed()`、返回业务结果。
-- [x] JDK 动态代理：`Proxy.newProxyInstance()`、`InvocationHandler`、反射调用目标方法。
-- [x] CGLIB 动态代理：`Enhancer`、`MethodInterceptor`、`invokeSuper()`。
-- [x] 删除用户 CGLIB 实战练习。
+- [x] 环绕通知：`ProceedingJoinPoint`、`proceed()`、保留返回值、`finally` 记录耗时、异常继续传播。
+- [x] JDK / CGLIB 动态代理基础练习，以及删除用户 CGLIB 实战练习。
+- [x] 同类自调用绕过代理的现象验证；通过另一个 Spring Bean 构造器注入调用 AOP 目标 Bean。
 
-尚待完成或验收：
+尚待确认或完成：
 
-- [ ] 在真实 Spring 项目中使用 `AopUtils` 判断代理类型，并记录实际输出。
-- [ ] Spring AOP 综合验收：正常返回、异常退出、普通 `new`、自调用、代理类型切换。
-- [ ] AOP 面试问答复习，先独立口述，再检查与补充。
+- [ ] `AopUtils` / JDK-CGLIB 实测以真实测试代码和日志为准，不能只凭笔记示例标记通过。
+- [ ] Spring AOP 综合验收与 AOP 面试问答复习。
 
-**进度边界：** 知识站已补充异常处理、Spring Boot 代理选择、自调用、`AopUtils` 示例与验收清单。这些新增说明和预期结果尚不能视为学习者已经练习、理解或通过验收。
+### HashMap 专题状态
+
+已完成：
+
+- [x] HashMap 基本特点、基本使用、哈希冲突、equals/hashCode、自定义对象作为 Key。
+- [x] `put()` 原理与扩容判断、`get()` 原理与链表模拟练习。
+- [x] Java 21 `HashMap.getNode()` 主要链表查找结构源码阅读、简化练习与源码小测 3/3。
+
+尚待完成：
+
+- [ ] 完成 `OrderCountPractice.java` 订单数量统计并提交代码。
+- [ ] HashMap 综合业务练习与模块综合验收，通过后整理 HashMap 专题总结。
+- [ ] 红黑树查找源码暂不深入，不要求为面试掌握全部实现细节。
 
 ### 下一课的具体安排
 
-1. 先确认 `user-admin` 当前接口、实现类、包路径与 Spring Boot 版本，只检查开展练习必需的信息。
-2. 说明 `AopUtils.isAopProxy()`、`isJdkDynamicProxy()`、`isCglibProxy()` 的作用，再让学习者在一个受控练习入口打印注入对象的判断结果；可补充 `getTargetClass()` 对照目标类型。
-3. 先观察当前配置，再在有接口的练习 Service 上切换 `spring.aop.proxy-target-class=false`，重启并比较。JDK 代理通过接口注入，不能仅凭“实现了接口”推断实际代理类型。
-4. 检查学习者提交的代码与实际日志，解释结果；不能直接把知识站中的预期输出当作实测。
-5. 代理检查通过后，再安排综合验收和面试复习；阶段通过后，结合项目与薄弱点选择下一个 Java 后端模块。
+1. 先读记录恢复进度，不重复已通过练习；当前任务是 `OrderCountPractice.java`，不是直接开始新模块。
+2. 先逐行讲解一小段代码，再给带 `// TODO` 的留白代码让学习者独立完成；提交后先指出具体错误、原因和提示，不直接重写整段答案。
+3. 订单统计重点确认：`HashMap<Long, Integer>` 的选型、`get()` 返回 null 的原因、先判断 null 再 `count++`，以及保存回 Map 的流程；按待回答的两个面试问题口头检查理解。
+4. 完成后做 HashMap 综合验收，再整理专题总结；之后回到 Java 后端主线：异常与常用 API、反射与注解、Spring IoC / DI / Bean 生命周期、Spring Boot 自动配置、Spring MVC、MyBatis、MySQL，并逐步进入 `user-admin` 真实业务功能。
+5. 重要知识点加入少量面试训练，先让学习者自己回答，再纠正补充；不把知识站示例、预期结果或未运行代码当作实测。
 
-综合验收重点：环绕通知保留返回值，异常继续抛出，总耗时在 `finally` 中记录；普通日志增强只调用一次 `proceed()`；Spring AOP 的同类自调用绕过代理，JDK 与 Spring CGLIB 都有这个边界。内部方法未再次触发事务通知，不等于外层已有事务也消失。
-
-首轮优先使用无数据库副作用的练习方法。已完成的删除用户练习以复盘为主，需要重做时只使用可恢复的测试数据。
-
-学习入口：`index.html#springboot-aop-dynamic-proxy`；面试复习入口：`index.html#interview-spring-boot`。
+学习入口：HashMap 专题 `index.html#java-hashmap-internals`，面试练习 `index.html#interview-hashmap`；AOP 入口 `index.html#springboot-aop-dynamic-proxy`，面试复习 `index.html#interview-spring-boot`。
 
 ------------------------------------------------------------------------
 
@@ -495,15 +501,14 @@ AI
 帮助我成长为一名具备实际 Java 后端项目开发能力、能够理解和审查 AI
 代码、能够应对 Java 后端技术面试的开发者。
 
-**九、当前进度与本次起点（2026-12-10）**
+**九、当前进度与本次起点（2026-12-21）**
 
-- 当前使用 `user-admin` 项目，已学习用户管理业务、事务和必要测试；测试专项暂时收尾，继续 Java 基础与 Spring 核心主线。
-- 已有面向对象基础练习记录；集合与泛型已完成基本操作、Box、echo、Result 与分页泛型、通配符练习。不要把这理解为已经掌握集合底层、JVM 或并发。
-- Spring AOP 已完成基本概念、execution、五种通知、环绕通知、JDK / CGLIB 动态代理，以及删除用户 CGLIB 实战练习。
-- **尚未完成：AopUtils 代理检查、Spring AOP 综合验收、面试问答复习。** 笔记中已补充示例和预期结果，但还没有本轮实测与验收记录。
-- 下一课只安排一个明确练习：在 Spring 项目中检查注入对象的代理类型，提交代码与实际输出后再继续。切换 JDK / CGLIB 时结合项目版本、接口与配置解释结果。
-- 重点待复核：环绕通知的返回值与异常、finally 耗时、自调用绕过代理，以及 Spring Framework 常规代理选择与 Spring Boot 自动配置默认值的区别。
-- 学习笔记在本仓库 `data.js`，当前专题为 `springboot-aop-dynamic-proxy`，复习入口为 `interview-spring-boot`；真实 Java 项目与静态知识站应区分。
+- 当前使用 `user-admin` 项目（Java 21、Spring Boot 3.5.6、MyBatis Starter 3.0.4），已学习用户管理业务、事务和必要测试；测试专项按必要范围控制投入，继续 Java 基础与 Spring 核心主线。
+- 集合与泛型已完成基本操作、Box、echo、Result 与分页泛型、通配符练习；HashMap 已完成基本使用、哈希冲突、equals/hashCode、自定义对象 Key、put/get 原理、链表模拟和 Java 21 `getNode()` 主要查找结构源码阅读练习。
+- Spring AOP 已完成基本概念、execution、命名切点、五种通知、环绕通知（保留返回值、finally 耗时、异常传播）、JDK / CGLIB 动态代理、自调用现象验证和跨 Bean 调用练习。
+- **尚未完成：`OrderCountPractice.java` 订单数量统计练习提交、HashMap 综合验收与专题整理；AopUtils 实测、Spring AOP 综合验收和面试复习仍以实际代码与日志确认。** 数据库集成测试后的独立回滚核验也仍待确认。
+- 当前最近任务只安排一个明确练习：完成订单统计 `OrderCountPractice.java` 并提交代码；先检查理解与实现，不直接进入新模块。完成后做 HashMap 综合验收，再按异常与常用 API、反射注解、Spring IoC/DI、Boot 自动配置、Spring MVC、MyBatis、MySQL 的顺序回到后端主线。
+- 学习笔记在本仓库 `data.js`，当前专题为 `java-hashmap-internals`，复习入口为 `interview-hashmap`；AOP 专题为 `springboot-aop-dynamic-proxy`，复习入口为 `interview-spring-boot`。真实 Java 项目与静态知识站应区分。
 - 本段是当前交接快照，后续以学习者新提交的代码、日志、回答与确认更新状态，不能因为材料中有答案就自动标记通过。
 
 现在请先读取我们已有的学习进度和项目背景，判断我目前处于哪个阶段，再从当前进度继续，不要擅自从零开始，也不要重复已经掌握的内容。
