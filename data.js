@@ -2822,6 +2822,7 @@ System.out.println("数组下标：" + index);</code></pre>
       <p><strong>状态：已布置，尚未提交代码。</strong>练习文件位于 user-admin 项目的 <code>user-admin/src/main/java/com/example/useradmin/practice/OrderCountPractice.java</code>。</p>
       <p>需求数据：</p>
       <pre><code>Long[] userIds = {1L, 2L, 1L, 3L, 1L, 2L};</code></pre>
+      <p><strong>常见写法错误：</strong>写成 <code>Long userIds = {1L, 2L, 1L, 3L, 1L, 2L};</code> 会编译失败。Long 表示一个包装类对象引用，不是数组；花括号初始化语法要求变量类型是数组。应写成 <code>Long[] userIds = {...};</code>（或完整写 <code>new Long[]{...}</code>），与 <code>HashMap&lt;Long, Integer&gt;</code> 的 Key 类型对应。写成 <code>long[] userIds = {...};</code> 也可以，遍历时赋给 Long 会自动装箱，但这里推荐 Long[]；IDE 的快速修复提示不一定符合本题类型设计，按正确类型手写即可。</p>
       <p>期望输出：</p>
       <pre class="flow">用户 1：3 个订单
 用户 2：2 个订单
