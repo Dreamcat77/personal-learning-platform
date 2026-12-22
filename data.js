@@ -2606,12 +2606,12 @@ public static &lt;T&gt; Result&lt;T&gt; success(String message, T data)</code></
     category: "Java 基础与数据交互",
     order: 27,
     title: "HashMap 原理与实践：哈希定位、put/get 与 getNode 源码",
-    summary: "从哈希冲突、equals/hashCode 到 put/get、扩容与 Java 21 getNode() 源码",
+    summary: "基础验收完成，归档数量与金额统计、源码纠错及待补运行证据",
     related: ["java-collections-generics", "interview-collections-generics", "interview-hashmap", "interview-java-language-basics"],
     content: `
       <span class="article-tag">Java 基础与数据交互 · 源码阅读与实战</span>
       <h1>HashMap 原理与实践：哈希定位、put/get 与 getNode 源码</h1>
-      <p class="lead">从“用 Key 查 Value”出发，理解哈希冲突、equals/hashCode 约定，再读懂 Java 21 HashMap 的 put、get 与 getNode() 主要查找流程。本篇同时记录已完成练习、面试速记入口和尚未提交的订单统计练习。</p>
+      <p class="lead">从“用 Key 查 Value”出发，理解哈希冲突、equals/hashCode 约定，再读懂 Java 21 HashMap 的 put、get 与 getNode() 主要查找流程。依据 2026-12-22（Asia/Shanghai）阶段档案更新，基础综合验收结束，订单数量与金额统计代码审查通过。多数练习未提供实际运行日志，下文输出均为预期；代码审查、口述与实测分别记录。</p>
 
       <h2 id="hashmap-features" data-toc="基本特点">一、HashMap 的基本特点</h2>
       <ul>
@@ -2690,6 +2690,8 @@ System.out.println(s3 == s4); // true，指向字符串常量池中的同一个�
         <p>回到 HashMap：getNode() 先比较 hash，再用 == 快速判断是否为同一个 Key 引用，引用不同时再用 equals() 判断逻辑相等；重写 equals() 时通常也要同时重写 hashCode()，否则相等对象可能定位到不同桶。</p>
       </section>
 
+      <p>2026-12-22 学习边界：User 位于 practice 包，不是真实业务 Entity。第一次边看边敲、第二次按 TODO 提示完成，无提示重写尚未验收。示例中两个 id 都为 null 的对象也会相等，不能无条件用于数据库实体；实际业务可直接用 Long id 作为 Key。equals(Object obj) 才是重写，equals(User obj) 是重载；向下转型是为访问 User 字段。涉及继承时还需遵守对称性。</p>
+
       <h2 id="hashmap-put" data-toc="put 与扩容">三、put() 原理与扩容</h2>
       <p>先完成一次哈希值与下标计算练习：</p>
       <pre><code>String key = "Tom";
@@ -2703,7 +2705,7 @@ int index = (capacity - 1) &amp; hash;
 System.out.println("哈希原始值：" + h);
 System.out.println("扰动后的哈希值：" + hash);
 System.out.println("数组下标：" + index);</code></pre>
-      <p>代码练习已通过。对 "Tom"：String 的 hashCode() 为 84274，扰动结果为 84275，容量 16 时下标为 3。</p>
+      <p>代码审查通过，以下为计算预期，并非本阶段运行日志。对 "Tom"：String 的 hashCode() 为 84274，扰动结果为 84275，容量 16 时下标为 3。</p>
       <p>put() 的大致流程：</p>
       <ol>
         <li>计算 Key 的哈希值。</li>
@@ -2721,6 +2723,9 @@ System.out.println("数组下标：" + index);</code></pre>
         <tr><td>已有 12 个不同 Key，再 put 新 Key Jack</td><td>12 → 13，超过阈值</td><td>会</td></tr>
       </tbody></table>
 
+      <p>哈希扰动 h ^ (h &gt;&gt;&gt; 16) 让高位信息参与低位计算，不能消除冲突。null Key 哈希为 0；&gt;&gt;&gt; 是无符号右移、^ 是异或、&amp; 是按位与。已分配容量为 2 的幂，掩码可得到非负桶下标，直接用负 hash % n 则可能得到负数。</p>
+      <p>常见 JDK 21 链表插入路径中，树化阈值常量为 8，在已有至少 8 个节点的桶内新增节点时触发树化检查，通常是第 9 个；数组容量不足 64 时优先扩容。扩容通常翻倍，并把原节点重新分配到新表，不能理解为只创建更大的空数组。</p>
+
       <h2 id="hashmap-get" data-toc="get 与链表模拟">四、get() 原理与链表模拟</h2>
       <p>get() 的基本流程：</p>
       <ol>
@@ -2730,7 +2735,7 @@ System.out.println("数组下标：" + index);</code></pre>
         <li>若不匹配，继续查找链表或红黑树。</li>
         <li>找到节点后返回 Value；找不到返回 null。</li>
       </ol>
-      <p>平均情况下 HashMap 查找接近 O(1)，但不是所有情况都保证 O(1)：链表桶查找最坏可达 O(n)，树化桶查找通常为 O(log n)。</p>
+      <p>哈希分布良好时，get 的平均成本通常为 O(1)，put 的平均成本还包含摊还扩容成本。桶内有 m 个节点时，链表查找最坏 O(m)；树桶通常可改善为 O(log m)，同哈希且无法有效比较排序等特殊情况不保证此上界。</p>
       <p>链表模拟练习：Node 保存 key、value 和指向下一个节点的 next，从头节点开始逐个比较 Key。</p>
       <pre><code>public static Integer getValue(Node head, String key) {
     Node current = head;
@@ -2744,7 +2749,7 @@ System.out.println("数组下标：" + index);</code></pre>
 
     return null;
 }</code></pre>
-      <p>链表数据为 Tom(18) → Jack(20) → Alice(22) → null。查询 Jack 返回 20；查询 Bob 返回 null，练习代码已通过。</p>
+      <p>链表数据为 Tom(18) → Jack(20) → Alice(22) → null。查询 Jack 预期返回 20；查询 Bob 预期返回 null，练习代码审查通过。</p>
       <p>面试回答方向：put/get 都计算哈希值，是为了用相同规则定位同一个桶；不能只靠 hashCode，因为不同 Key 可能哈希冲突，需要 equals 判断；冲突后通过链表或红黑树继续查找。回答时应补充具体查找步骤。</p>
 
       <h2 id="hashmap-getnode" data-toc="getNode 源码">五、Java 21 HashMap.getNode() 源码阅读</h2>
@@ -2817,48 +2822,74 @@ System.out.println("数组下标：" + index);</code></pre>
     return null;
 }</code></pre>
       <p>练习检查结果：首节点检查、e 从 first.next 开始遍历、循环中比较 e.hash 与 e.key、返回 e、通过 e = e.next 移动、找不到返回 null，均正确。需要注意：作为独立方法尚未处理 first == null，真实 getNode() 在进入节点比较前已通过桶非空条件保护；若作为通用工具，应补空值检查。使用 Objects.equals() 是空值安全比较，与 JDK 源码的 <code>key != null &amp;&amp; key.equals(k)</code> 在这里目的相同。</p>
+      <p>源码练习纠错记录：初稿循环误用 first.hash、first.key，后改为比较当前 e；first = e 没有移动游标，后改为 e = e.next；直接对 null Key 调用 equals 改为空值安全比较。桶定位完成后仍需比较完整扰动哈希，它不是再判断节点位置；引用 == 成立时可短路，不需要继续 equals。</p>
       <p>源码理解小测 3/3 正确：hash 不同不需要 equals 比较（短路与）；first 保留首节点，e 负责遍历；遍历结束找不到 Key，返回 null。</p>
 
       <p>查找边界：get() 返回 null 既可能是未找到 Key，也可能是该 Key 的 Value 本身为 null；需要区分时用 containsKey()。上面的 String 链表模拟用 key.equals(...)，要求查询 key 非 null，不能据此认为真实 HashMap 不支持 null Key。</p>
 
-      <h2 id="hashmap-order-practice" data-toc="当前练习：订单统计">六、当前练习：订单数量统计</h2>
-      <p><strong>状态：已布置，尚未提交代码。</strong>练习文件位于 user-admin 项目的 <code>user-admin/src/main/java/com/example/useradmin/practice/OrderCountPractice.java</code>。</p>
-      <p>需求数据：</p>
+      <h2 id="hashmap-order-practice" data-toc="数量统计审查记录">六、订单数量统计</h2>
+      <p>OrderCountPractice.java 的 get/put、null 初始化、增强 for 和 entrySet 遍历代码审查通过，运行日志未提供。文件位于独立项目 user-admin/src/main/java/com/example/useradmin/practice/OrderCountPractice.java。</p>
       <pre><code>Long[] userIds = {1L, 2L, 1L, 3L, 1L, 2L};</code></pre>
       <p><strong>常见写法错误：</strong>写成 <code>Long userIds = {1L, 2L, 1L, 3L, 1L, 2L};</code> 会编译失败。Long 表示一个包装类对象引用，不是数组；花括号初始化语法要求变量类型是数组。应写成 <code>Long[] userIds = {...};</code>（或完整写 <code>new Long[]{...}</code>），与 <code>HashMap&lt;Long, Integer&gt;</code> 的 Key 类型对应。写成 <code>long[] userIds = {...};</code> 也可以，遍历时赋给 Long 会自动装箱，但这里推荐 Long[]；IDE 的快速修复提示不一定符合本题类型设计，按正确类型手写即可。</p>
-      <p>期望输出：</p>
-      <pre class="flow">用户 1：3 个订单
-用户 2：2 个订单
-用户 3：1 个订单</pre>
-      <p>验收比较各用户的计数即可，不要求按用户 ID 顺序输出。题目限定只保存非 null 的计数，因此 get() 的 null 可以表示首次遇到该用户。若未初始化就执行 count++，Integer 自动拆箱会触发 NullPointerException。提交后还应检查空输入、单一用户和重复用户，当前这些用例尚未验收。</p>
-      <p>建议数据结构：<code>HashMap&lt;Long, Integer&gt;</code>。课上已经讲解过的核心逻辑：</p>
-      <pre><code>Integer count = orderCountMap.get(userId);
-
-if (count == null) {
-    count = 0;
+<pre><code>HashMap&lt;Long, Integer&gt; orderMap = new HashMap&lt;&gt;();
+for (Long userId : userIds) {
+    Integer count = orderMap.get(userId);
+    if (count == null) count = 0;
+    count++;
+    orderMap.put(userId, count);
 }
+for (Map.Entry&lt;Long, Integer&gt; entry : orderMap.entrySet()) {
+    System.out.println("用户：" + entry.getKey() + "数量：" + entry.getValue());
+}</code></pre>
+      <p>预期用户 1 有 3 单、用户 2 有 2 单、用户 3 有 1 单，HashMap 不保证输出顺序。Map.Entry 循环变量使用 entry 比 map 清楚。Integer 为 null 时 count++ 会在拆箱时抛 NullPointerException；Integer 不可变，修改局部 count 不会自动更新 Map，仍需 put。题目不保存 null 计数，故 get 的 null 可表示首次遇到用户；一般 Map 需用 containsKey 区分不存在与 null Value。</p>
 
-count++;
+      <h2 id="hashmap-amount-practice" data-toc="金额统计与校验">七、订单金额统计与参数校验</h2>
+      <p>OrderAmountPractice.java 位于独立项目相同 practice 包。普通 for、双数组关联、累计、遍历独立完成；经讲解后补全前置长度校验。以下为档案整理后的代码，代码审查通过，正常及异常运行日志均未提交。</p>
+<pre><code>package com.example.useradmin.practice;
 
-orderCountMap.put(userId, count);</code></pre>
-      <p>独立完成时的 TODO：</p>
-      <ol>
-        <li>创建 HashMap。</li>
-        <li>遍历 userIds。</li>
-        <li>取出当前用户 ID。</li>
-        <li>查询当前订单数量。</li>
-        <li>如果为 null，初始化为 0。</li>
-        <li>数量加一。</li>
-        <li>保存回 HashMap。</li>
-        <li>打印统计结果。</li>
-      </ol>
-      <p>待回答的面试问题：为什么这里使用 HashMap，而不是 ArrayList？为什么 get() 查询不到用户时会返回 null？为什么需要先判断 null 再执行 count++？</p>
-      <p>完成后进行 HashMap 综合验收；通过后整理 HashMap 专题总结，不要无限深入红黑树细节。</p>
+import java.util.HashMap;
+import java.util.Map;
 
-      <h2 id="hashmap-progress" data-toc="进度与下一步">七、学习进度与下一步</h2>
-      <p><strong>已完成：</strong>HashMap 基本使用、哈希冲突、equals/hashCode、自定义对象作为 Key、put/get 简化原理练习、链表模拟、Java 21 getNode() 主要链表查找结构源码阅读与简化练习。</p>
-      <p><strong>尚待完成：</strong>订单数量统计练习提交、HashMap 综合业务练习与模块综合验收；红黑树查找源码暂不深入。</p>
-      <p>HashMap 综合验收后，集合专项暂时收尾，回到 Java 后端主线：先补 Java 异常处理、常用 API 和集合巩固，再学习反射与注解、Spring IoC / DI / Bean 生命周期、Spring Boot 自动配置、Spring MVC 请求流程、MyBatis 与 MySQL，并逐步把知识放进 user-admin 的真实业务功能中。测试专项按必要范围控制投入。</p>
+public class OrderAmountPractice {
+    public static void main(String[] args) {
+        Long[] userIds = {1L, 2L, 1L, 3L, 2L, 1L};
+        Integer[] amounts = {100, 200, 150, 300, 50, 80};
+
+        if (userIds.length != amounts.length) {
+            throw new IllegalArgumentException("订单数据不完整");
+        }
+
+        HashMap&lt;Long, Integer&gt; amountMap = new HashMap&lt;&gt;();
+        for (int i = 0; i &lt; userIds.length; i++) {
+            Long userId = userIds[i];
+            Integer amount = amounts[i];
+            Integer total = amountMap.get(userId);
+            if (total == null) {
+                total = 0;
+            }
+            total = total + amount;
+            amountMap.put(userId, total);
+        }
+
+        for (Map.Entry&lt;Long, Integer&gt; entry : amountMap.entrySet()) {
+            Long userId = entry.getKey();
+            Integer total = entry.getValue();
+            System.out.println("user:" + userId + "totalAmount:" + total);
+        }
+    }
+}</code></pre>
+      <p>预期用户 1 总额 330、用户 2 总额 250、用户 3 总额 300，顺序不限。amounts 更短时会越界，抛 ArrayIndexOutOfBoundsException；更长会遗漏数据，长度校验应提前抛 IllegalArgumentException。数组元素本身为 null 才可能在金额运算时因拆箱触发 NPE。这份练习未覆盖数组本身为 null 等通用入参边界。</p>
+      <p>业务中可用订单 DTO 表示一笔数据，减少并行数组错位风险。Integer 金额只用于整数练习，真实金额需根据业务选择 BigDecimal 或整数最小货币单位，并处理溢出与精度。数据库简单聚合可评估 GROUP BY + SUM，避免加载全部明细；已有内存数据或复杂业务规则可使用 Map。</p>
+      <pre><code>SELECT user_id, SUM(amount) AS total_amount
+FROM orders
+GROUP BY user_id;</code></pre>
+      <p>以上 SQL 是后续学习示例，未在 user-admin 执行验证。</p>
+
+      <h2 id="hashmap-progress" data-toc="进度与下一步">八、学习进度与下一步</h2>
+      <p><strong>基础综合验收结束（2026-12-22）。</strong>put/get 基础口述、Key 与哈希契约问答、源码纠错和最终两道巩固题通过；数量统计、金额统计与长度校验代码审查通过。多数练习未提供运行日志，预期输出不计作实测。</p>
+      <p><strong>待巩固或补证据：</strong>User equals/hashCode 无提示独立重写未验收，统计正常与长度异常运行日志待提供；并发安全、完整 resize 源码、红黑树旋转未深入，本阶段不继续扩展。AOP 既有实测与面试历史记录保留，本份 HashMap 增量不重新判定其状态；普通 new 对照与数据库独立回滚不能凭推断认定实测。</p>
+      <p>下一课为 Java 异常处理与实际业务代码，从已完成的 OrderAmountPractice 长度校验衔接 user-admin 的 BusinessException 和全局异常处理，学习异常类型、throw/throws、try/catch/finally、异常传播与 Service 参数校验。随后按业务需要补常用 API、反射注解与 IoC/DI，尽早串联接口、DTO、Service、Mapper、SQL 和排错，不重复全部 HashMap 练习。</p>
+      <p class="jump-row"><button class="jump-link" type="button" data-id="springboot-business-exception">下一课衔接：业务异常与统一处理 →</button><button class="jump-link" type="button" data-id="interview-hashmap/hm-stage-review">记录：阶段面试原答与最终验收 →</button></p>
       <p>面试自测与复习入口：</p>
       <p class="jump-row"><button class="jump-link" type="button" data-id="interview-hashmap">面试练习：HashMap 高频十二问 →</button><button class="jump-link" type="button" data-id="java-collections-generics">前置：Java 集合与泛型 →</button><button class="jump-link" type="button" data-id="interview-java-language-basics/interview-equals">复习：==、equals 与 hashCode →</button></p>
     `,
@@ -2957,7 +2988,7 @@ orderCountMap.put(userId, count);</code></pre>
 
       <h2 id="hm-quiz-complexity" data-toc="O(1) 从哪来">HashMap 的 get() 为什么平均是 O(1)？</h2>
       <p class="interview-hint">提示：哈希分布与桶内节点数量。</p>
-      <details class="interview-answer"><summary>查看参考答案</summary><div class="interview-answer-content"><p>哈希分布较好时可以通过哈希值直接定位桶，桶内节点通常较少，因此平均查找接近 O(1)。冲突严重时成本会上升，链表最坏 O(n)，树化桶通常 O(log n)。</p></div></details>
+      <details class="interview-answer"><summary>查看参考答案</summary><div class="interview-answer-content"><p>哈希分布较好时可以通过哈希值直接定位桶，桶内节点通常较少，因此平均查找接近 O(1)。冲突严重时成本会上升；桶内 m 个节点时链表最坏 O(m)，树桶通常可改善为 O(log m)，但同哈希且无法有效排序等特殊 Key 不保证此上界。</p></div></details>
 
       <h2 id="hm-quiz-getnode-get" data-toc="Node 与 value">getNode() 返回 Node，get() 为什么还要取 value？</h2>
       <p class="interview-hint">提示：看 getNode() 的返回类型。</p>
@@ -2966,6 +2997,19 @@ orderCountMap.put(userId, count);</code></pre>
       <h2 id="hm-quiz-first-e" data-toc="first 与 e">first 和 e 有什么区别？</h2>
       <p class="interview-hint">提示：谁保留桶的头节点，谁负责移动。</p>
       <details class="interview-answer"><summary>查看参考答案</summary><div class="interview-answer-content"><p>first 指向桶的第一个节点并保留首节点；e 是遍历后续节点时使用的游标。遍历时移动 e，不应把 first 当作游标反复覆盖。</p></div></details>
+
+      <h2 id="hm-stage-review" data-toc="阶段原答与验收">阶段面试原答与最终验收（2026-12-22）</h2>
+      <p>本节归档五道综合面试原答及订正，最后两道巩固题均正确，基础验收结束。代码审查通过与运行实测分别记录，统计练习运行日志仍待提供。</p>
+      <details class="interview-answer"><summary>查看参考答案与阶段复盘</summary><div class="interview-answer-content">
+      <table><thead><tr><th>题目</th><th>学习者原答</th><th>评价与订正</th></tr></thead><tbody><tr><td>HashMap 的底层数据结构是什么？各结构有什么作用？</td><td>计算Key的hashCode()，然后通过内部运算得到数组下标，得到桶的节点位置，若节点有值则替换，若为空，则创建节点。数组是用来记录节点位置的，链表用来解决简单一些的哈希冲突，而红黑树则是解决复杂哈希冲突。</td><td>结构方向正确，但非空桶不代表相等 Key。 数组定位桶，链表保存同桶的不同 Key，在满足树化条件时使用红黑树改善严重冲突下的查找。只有找到相等 Key 才更新 Value，否则新增映射。</td></tr><tr><td>put() 和 get() 如何工作？</td><td>put()，hashCode()和内部计算得到节点位置，为空创建节点，存在则替换，若equal()不同则需要解决哈希冲突，用链表或红黑树。get()则hashCode()和内部计算得到节点位置，equal()匹配value值</td><td>主要流程正确，需纠正“存在则替换”及“equals 匹配 Value”。 put/get 使用一致的哈希计算和桶下标规则。put 空桶新增，相等 Key 更新 Value，不同 Key 处理冲突并新增，新映射后检查扩容；get 先定位桶，再比较节点哈希与 Key，必要时遍历链表或树桶，匹配后返回 Value。</td></tr><tr><td>为何自定义 Key 通常同时重写 equals 与 hashCode？</td><td>因为需要保证equals()为true时，hashCode()也要结果相同</td><td>规则正确，原理可补充。 HashMap 依靠哈希定位，再进行相等性判断。若两个逻辑相等对象哈希不同，可能定位到不同桶或被节点哈希检查排除，无法正确读取或更新映射。</td></tr><tr><td>默认容量、负载因子与扩容条件？</td><td>16，0.75，12</td><td>数字正确，触发条件省略；最后巩固题正确补齐。 默认初始容量 16、负载因子 0.75、初始阈值 12。通常新增第 13 个不同 Key 触发扩容，容量翻倍；更新已有 Key 不增加 size；严重桶冲突也可能优先触发扩容。</td></tr><tr><td>统计每个用户订单总金额，Map 如何设计？</td><td>因为可以对订单id进行定位，然后操作业务。Key为userId，Value为Total</td><td>Key/Value 设计正确，定位依据需纠正。 按用户 ID 而非订单 ID 定位，根据 userId 查原金额，无记录从 0 开始，累加并 put 保存。</td></tr></tbody></table>
+      <h3>最终两道巩固题</h3>
+      <p>不同 Key 的 hashCode 相同是否直接覆盖？原答“不会直接覆盖，还需要对比两个Key的equals()，不同则新开一个节点”。回答正确；引用相同即可直接匹配，逻辑不同的键各自保留映射。</p>
+      <p>默认容量 16、已有 12 个不同 Key，更新和新增有何区别？原答“修改不会，插入则有13个节点触发扩容”。回答正确；修改不增加 size，新增使 size=13，超过阈值 12。</p>
+      <h3>继续间隔复习的误区</h3>
+      <p>“Key 唯一是为了保证哈希查询高效”应改为映射语义，哈希值不要求唯一。“equals/hashCode 一个返回 boolean，一个返回 int”不能解释契约，关键是逻辑相等必须同哈希。两个 new String 的引用可不同而 equals 相等、hashCode 相同。需复习桶非空与键存在、Key 与 Value 匹配、负载因子 0.75、first 与 e、数组越界与 null 拆箱的区别。</p>
+      <p>金额统计按 userId 定位，不能口述成按订单 ID 定位；只修改局部 Integer total 不会更新 Map，需 put。数据库可完成的简单聚合可评估 SQL，尚未执行的 SQL 示例不计作实测。</p>
+      </div></details>
+      <p class="jump-row"><button class="jump-link" type="button" data-id="java-hashmap-internals/hashmap-amount-practice">对照：金额统计与异常边界 →</button></p>
 
       <p class="jump-row"><button class="jump-link" type="button" data-id="java-hashmap-internals">回到专题：HashMap 原理与实践 →</button><button class="jump-link" type="button" data-id="java-collections-generics">前置：Java 集合与泛型 →</button></p>
     `,

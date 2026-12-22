@@ -7,9 +7,9 @@
 > 后端基础仍需逐步夯实，希望能够看懂、审查、修改 AI
 > 生成的代码，并逐步具备独立开发能力。
 
-## 当前进度快照（更新于 2026-12-21）
+## 当前进度快照（更新于 2026-12-22）
 
-**当前阶段：HashMap 专题收尾。当前任务是完成 `OrderCountPractice.java` 订单数量统计，尚未提交代码；完成后做 HashMap 综合验收并整理专题总结。**
+**当前阶段：HashMap 基础综合验收结束。下一课为 Java 异常处理与实际业务代码，从 OrderAmountPractice 的参数校验衔接 BusinessException 与全局异常处理。**
 
 ### 项目背景与已有学习记录
 
@@ -36,29 +36,29 @@
 
 说明：早期 2026-12-14 档案曾记录 `AopUtilsTest`、代理类型切换和五道面试纠错，相关内容已保留在知识站与 Spring 面试篇；最新记录仍将其列为待复核项，不能仅凭档案标题标记最终通过。
 
-### HashMap 专题状态
+### HashMap 专题状态（2026-12-22 增量）
 
-已完成：
+- [x] 基础 put/get、Key 唯一与 Value 可重复、结构与冲突、equals/hashCode 问答通过，需间隔复习。
+- [x] 自定义 User Key、哈希扰动与下标、链表查找、getNode 源码纠错和简化练习代码审查通过；源码理解小测 3/3。
+- [x] OrderCountPractice 订单数量统计与 OrderAmountPractice 金额统计代码审查通过。
+- [x] 金额双数组长度校验经讲解后补全并审查通过；异常运行日志未提交。
+- [x] 综合面试完成，最后两道冲突与扩容巩固题均正确，基础验收结束。
+- [ ] User equals/hashCode 曾边看边写、按 TODO 补全，无提示独立重写未验收。
+- [ ] 多数练习未提供运行日志，输出为预期。代码审查或口述通过不能标记为已实测。
+- [ ] 并发安全、完整 resize 源码与红黑树旋转未深入，本阶段不扩展。
 
-- [x] HashMap 基本特点、基本使用、哈希冲突、equals/hashCode、自定义对象作为 Key。
-- [x] `put()` 原理与扩容判断、`get()` 原理与链表模拟练习。
-- [x] Java 21 `HashMap.getNode()` 主要链表查找结构源码阅读、简化练习与源码小测 3/3。
-
-尚待完成：
-
-- [ ] 完成 `OrderCountPractice.java` 订单数量统计并提交代码。
-- [ ] HashMap 综合业务练习与模块综合验收，通过后整理 HashMap 专题总结。
-- [ ] 红黑树查找源码暂不深入，不要求为面试掌握全部实现细节。
+两份本次上传附件内容相同，只合并一次。此阶段为增量，不覆盖 AOP 历史代码、实测与面试记录；普通 new 对照与数据库独立回滚核验仍不凭推断认定实测。既有 AOP 待复核标记保留。
 
 ### 下一课的具体安排
 
-1. 先读记录恢复进度，不重复已通过练习；当前任务是 `OrderCountPractice.java`，不是直接开始新模块。
-2. 先逐行讲解一小段代码，再给带 `// TODO` 的留白代码让学习者独立完成；提交后先指出具体错误、原因和提示，不直接重写整段答案。
-3. 订单统计重点确认：`HashMap<Long, Integer>` 的选型、`get()` 返回 null 的原因、先判断 null 再 `count++`，以及保存回 Map 的流程；按待回答的两个面试问题口头检查理解。
-4. 完成后做 HashMap 综合验收，再整理专题总结；之后回到 Java 后端主线：异常与常用 API、反射与注解、Spring IoC / DI / Bean 生命周期、Spring Boot 自动配置、Spring MVC、MyBatis、MySQL，并逐步进入 `user-admin` 真实业务功能。
-5. 重要知识点加入少量面试训练，先让学习者自己回答，再纠正补充；不把知识站示例、预期结果或未运行代码当作实测。
+1. 使用独立项目的 OrderAmountPractice 与已有 BusinessException / 全局异常处理衔接异常类型、throw 与 throws、try/catch/finally、异常传播和 Service 参数校验。
+2. 先说明文件路径与修改位置，讲解代表性代码，再给 TODO 留白；独立提交后先指出错误和提示。
+3. HashMap 基础验收已经结束，不重复整套练习。按需复习 Key 与桶、引用与 equals、0.75 与阈值、first 与 e 和异常类型。
+4. 随业务补包装类型、String、BigDecimal、日期时间，再学反射注解、IoC/DI/Bean 生命周期。尽早安排需求拆解、接口、DTO、Service、Mapper、SQL、运行与排错。
+5. 后续按项目需求学习索引与执行计划、事务、认证、Redis、并发、JVM 与性能定位，测试投入维持后端必需范围。
 
-学习入口：HashMap 专题 `index.html#java-hashmap-internals`，面试练习 `index.html#interview-hashmap`；AOP 入口 `index.html#springboot-aop-dynamic-proxy`，面试复习 `index.html#interview-spring-boot`。
+学习入口为 index.html#java-hashmap-internals；金额代码锚点 hashmap-amount-practice；面试原答入口 index.html#interview-hashmap/hm-stage-review；异常衔接入口 index.html#springboot-business-exception。
+真实 Java 项目独立于知识站，本次未在该项目重跑练习。
 
 ------------------------------------------------------------------------
 
@@ -503,15 +503,15 @@ AI
 帮助我成长为一名具备实际 Java 后端项目开发能力、能够理解和审查 AI
 代码、能够应对 Java 后端技术面试的开发者。
 
-**九、当前进度与本次起点（2026-12-21）**
+**九、当前进度与本次起点（2026-12-22）**
 
-- 当前使用 `user-admin` 项目（Java 21、Spring Boot 3.5.6、MyBatis Starter 3.0.4），已学习用户管理业务、事务和必要测试；测试专项按必要范围控制投入，继续 Java 基础与 Spring 核心主线。
-- 集合与泛型已完成基本操作、Box、echo、Result 与分页泛型、通配符练习；HashMap 已完成基本使用、哈希冲突、equals/hashCode、自定义对象 Key、put/get 原理、链表模拟和 Java 21 `getNode()` 主要查找结构源码阅读练习。
-- Spring AOP 已完成基本概念、execution、命名切点、五种通知、环绕通知（保留返回值、finally 耗时、异常传播）、JDK / CGLIB 动态代理、自调用现象验证和跨 Bean 调用练习。
-- **尚未完成：`OrderCountPractice.java` 订单数量统计练习提交、HashMap 综合验收与专题整理；AopUtils 实测、Spring AOP 综合验收和面试复习仍以实际代码与日志确认。** 数据库集成测试后的独立回滚核验也仍待确认。
-- 当前最近任务只安排一个明确练习：完成订单统计 `OrderCountPractice.java` 并提交代码；先检查理解与实现，不直接进入新模块。完成后做 HashMap 综合验收，再按异常与常用 API、反射注解、Spring IoC/DI、Boot 自动配置、Spring MVC、MyBatis、MySQL 的顺序回到后端主线。
-- 学习笔记在本仓库 `data.js`，当前专题为 `java-hashmap-internals`，复习入口为 `interview-hashmap`；AOP 专题为 `springboot-aop-dynamic-proxy`，复习入口为 `interview-spring-boot`。真实 Java 项目与静态知识站应区分。
-- 本段是当前交接快照，后续以学习者新提交的代码、日志、回答与确认更新状态，不能因为材料中有答案就自动标记通过。
+- user-admin 使用 Java 21、Spring Boot 3.5.6、MyBatis Starter 3.0.4、MySQL，继续以业务开发、原理与面试为主线。
+- HashMap 基础综合验收结束，数量统计、金额统计与数组长度校验代码审查通过，最终两道巩固题正确。
+- 多数练习运行日志未提供，预期输出不算实测；User equals/hashCode 无提示重写未验收。完整 resize、红黑树旋转与并发尚未深入，不继续扩大本阶段范围。
+- 下一课为异常处理与实际业务代码，从 OrderAmountPractice 衔接 BusinessException / 全局异常处理，讲解后给 TODO，独立提交后先提示纠错。
+- AOP 历史阶段、实测和面试纠错记录保留，本份增量不重新判定其状态。普通 new 对照与数据库独立回滚核验不能凭推断认定实测。
+- 业务需要驱动常用 API、反射注解、Spring 核心、接口/DTO/Service/Mapper/SQL 和排错训练；测试保持必需范围。
+- 当前专题 java-hashmap-internals，面试归档 interview-hashmap/hm-stage-review，异常衔接 springboot-business-exception。知识站归档与真实项目运行分别记录。
 
 现在请先读取我们已有的学习进度和项目背景，判断我目前处于哪个阶段，再从当前进度继续，不要擅自从零开始，也不要重复已经掌握的内容。
 
