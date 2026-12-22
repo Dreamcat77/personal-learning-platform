@@ -2715,6 +2715,7 @@ System.out.println("数组下标：" + index);</code></pre>
         <li>更新元素数量，并检查是否需要扩容。</li>
       </ol>
       <p>HashMap 默认参数：默认初始容量 16；默认负载因子 0.75（不是 0.85）；初始扩容阈值 16 × 0.75 = 12。底层数组通常在首次插入时初始化，不是构造对象时一定创建；新增不同 Key 后 size 超过阈值会触发扩容，默认情况下容量通常翻倍。</p>
+      <p>下表以容量 16、负载因子 0.75、阈值 12 为前提。碰撞较多时的树化尝试也可能在数组容量不足时优先扩容，不能把所有扩容都归因于 size 超过阈值。</p>
       <table><thead><tr><th>场景</th><th>size 变化</th><th>是否因这次操作扩容</th></tr></thead><tbody>
         <tr><td>已有 12 个不同 Key，再 put 已存在的 Tom</td><td>不变，只替换 Value</td><td>不会</td></tr>
         <tr><td>已有 12 个不同 Key，再 put 新 Key Jack</td><td>12 → 13，超过阈值</td><td>会</td></tr>
@@ -2818,6 +2819,8 @@ System.out.println("数组下标：" + index);</code></pre>
       <p>练习检查结果：首节点检查、e 从 first.next 开始遍历、循环中比较 e.hash 与 e.key、返回 e、通过 e = e.next 移动、找不到返回 null，均正确。需要注意：作为独立方法尚未处理 first == null，真实 getNode() 在进入节点比较前已通过桶非空条件保护；若作为通用工具，应补空值检查。使用 Objects.equals() 是空值安全比较，与 JDK 源码的 <code>key != null &amp;&amp; key.equals(k)</code> 在这里目的相同。</p>
       <p>源码理解小测 3/3 正确：hash 不同不需要 equals 比较（短路与）；first 保留首节点，e 负责遍历；遍历结束找不到 Key，返回 null。</p>
 
+      <p>查找边界：get() 返回 null 既可能是未找到 Key，也可能是该 Key 的 Value 本身为 null；需要区分时用 containsKey()。上面的 String 链表模拟用 key.equals(...)，要求查询 key 非 null，不能据此认为真实 HashMap 不支持 null Key。</p>
+
       <h2 id="hashmap-order-practice" data-toc="当前练习：订单统计">六、当前练习：订单数量统计</h2>
       <p><strong>状态：已布置，尚未提交代码。</strong>练习文件位于 user-admin 项目的 <code>user-admin/src/main/java/com/example/useradmin/practice/OrderCountPractice.java</code>。</p>
       <p>需求数据：</p>
@@ -2827,6 +2830,7 @@ System.out.println("数组下标：" + index);</code></pre>
       <pre class="flow">用户 1：3 个订单
 用户 2：2 个订单
 用户 3：1 个订单</pre>
+      <p>验收比较各用户的计数即可，不要求按用户 ID 顺序输出。题目限定只保存非 null 的计数，因此 get() 的 null 可以表示首次遇到该用户。若未初始化就执行 count++，Integer 自动拆箱会触发 NullPointerException。提交后还应检查空输入、单一用户和重复用户，当前这些用例尚未验收。</p>
       <p>建议数据结构：<code>HashMap&lt;Long, Integer&gt;</code>。课上已经讲解过的核心逻辑：</p>
       <pre><code>Integer count = orderCountMap.get(userId);
 
@@ -4750,7 +4754,7 @@ public class ProxyCheckRunner implements CommandLineRunner {
         <li>待完成：Spring AOP 综合验收、面试问答复习。</li>
       </ul>
       <p>早期 2026-12-14 档案曾记录 AopUtilsTest、代理类型切换和五道面试纠错；这些内容保存在对应章节与 Spring 面试篇，但最新记录仍把 AopUtils 实测和综合验收列为待确认项，需以实际代码与日志复核后再标记通过。</p>
-      <p>下一步先核对实际代理检查输出并保存配置与日志，再按上一节逐项验收。能解释现象后再进入下一模块；按最新学习记录，后续先收尾 HashMap 专题，再回到 Java 基础与 Spring 主线。</p>
+      <p>AOP 待确认项保留，后续结合实际代理检查代码、配置与日志复核。当前学习任务仍按最新档案推进订单统计和 HashMap 综合验收，通过后回到 Java 基础与 Spring 主线。</p>
       <p>复习时先口述五题：AOP 解决什么问题？@After 与 @AfterReturning 有何区别？JDK 与 CGLIB 如何选择？为什么普通 new 没有自动增强？什么是自调用？参考回答集中在 Spring 面试篇，避免重复维护。</p>
       <p class="jump-row"><button class="jump-link" type="button" data-id="interview-spring-boot/interview-aop">复习：AOP 与代理面试问答 →</button><button class="jump-link" type="button" data-id="springboot-transaction-bean">联系实践：事务与 Bean →</button></p>
     `,
