@@ -7,9 +7,9 @@
 > 后端基础仍需逐步夯实，希望能够看懂、审查、修改 AI
 > 生成的代码，并逐步具备独立开发能力。
 
-## 当前进度快照（更新于 2026-12-22）
+## 当前进度快照（更新于 2026-12-24）
 
-**当前阶段：HashMap 基础综合验收结束。下一课为 Java 异常处理与实际业务代码，从 OrderAmountPractice 的参数校验衔接 BusinessException 与全局异常处理。**
+**异常处理阶段基础学习、代码审查和面试补验通过（3/3）。下一课从 String、StringBuilder 和业务字符串处理开始。实际项目 HTTP 响应待验证。**
 
 ### 项目背景与已有学习记录
 
@@ -49,16 +49,24 @@
 
 两份本次上传附件内容相同，只合并一次。此阶段为增量，不覆盖 AOP 历史代码、实测与面试记录；普通 new 对照与数据库独立回滚核验仍不凭推断认定实测。既有 AOP 待复核标记保留。
 
+### 异常处理阶段状态（2026-12-24）
+
+- Java 异常体系、throw 与 throws、短路与拆箱、异常传播已完成基础学习与问答。逐笔处理的 try/catch/finally 练习通过静态审查，理解检查 3/3。
+- `ExceptionPractice` 与 `OrderBusinessException` 代码审查通过。自定义业务异常的非受检理由在补验中答对。
+- 基于学习者提供的项目片段，已复盘 Service 抛异常、MVC 异常匹配、三个全局处理分支，以及 Result 与 ResponseEntity 的职责。
+- 学习者独立修复了 HTTP 500 与 JSON code 400 的不一致，代码审查通过。预期两个状态均为 500，实际 HTTP 响应仍待验证。
+- 综合面试首轮有错，反馈后补验 3/3。间隔复习受检异常、非受检业务异常及事务代理看到正常返回时的回滚边界。
+- 普通 Java 练习运行输出、项目 HTTP 响应及旧事务测试的独立回滚核验均待确认。现有证据来自学习档案和静态审查。
+
 ### 下一课的具体安排
 
-1. 使用独立项目的 OrderAmountPractice 与已有 BusinessException / 全局异常处理衔接异常类型、throw 与 throws、try/catch/finally、异常传播和 Service 参数校验。
-2. 先说明文件路径与修改位置，讲解代表性代码，再给 TODO 留白；独立提交后先指出错误和提示。
-3. HashMap 基础验收已经结束，不重复整套练习。按需复习 Key 与桶、引用与 equals、0.75 与阈值、first 与 e 和异常类型。
-4. 随业务补包装类型、String、BigDecimal、日期时间，再学反射注解、IoC/DI/Bean 生命周期。尽早安排需求拆解、接口、DTO、Service、Mapper、SQL、运行与排错。
-5. 后续按项目需求学习索引与执行计划、事务、认证、Redis、并发、JVM 与性能定位，测试投入维持后端必需范围。
+1. 从用户名清洗或查询条件拼接切入 String 与 StringBuilder。解释字符串不可变性、equals 与 ==，再给一段独立练习。
+2. 结合空值和参数校验复习包装类型、装箱拆箱。用订单金额练习 BigDecimal 的十进制精度和运算，用创建时间和范围查询练习日期时间 API。
+3. 结合集合处理练习 Lambda 与 Stream，先读懂过滤、转换与分组，再独立实现。
+4. 随业务引入反射、注解与 Spring 核心机制，安排从需求到接口、Service、Mapper、SQL、异常及简单验证的完整练习。遇到正常与失败路径时顺手复核实际响应。
+5. 保持先示范、明确文件位置、给 TODO、独立提交与纠错验收的教学方式。
 
-学习入口为 index.html#java-hashmap-internals；金额代码锚点 hashmap-amount-practice；面试原答入口 index.html#interview-hashmap/hm-stage-review；异常衔接入口 index.html#springboot-business-exception。
-真实 Java 项目独立于知识站，本次未在该项目重跑练习。
+Java 练习入口为 `index.html#java-exception-practice`，项目代码审查入口为 `index.html#springboot-business-exception/business-handler-review`，面试复盘入口为 `index.html#interview-exception-handling`。HashMap 与 AOP 历史进度见上文。
 
 ------------------------------------------------------------------------
 
@@ -503,15 +511,15 @@ AI
 帮助我成长为一名具备实际 Java 后端项目开发能力、能够理解和审查 AI
 代码、能够应对 Java 后端技术面试的开发者。
 
-**九、当前进度与本次起点（2026-12-22）**
+**九、当前进度与本次起点（2026-12-24）**
 
-- user-admin 使用 Java 21、Spring Boot 3.5.6、MyBatis Starter 3.0.4、MySQL，继续以业务开发、原理与面试为主线。
-- HashMap 基础综合验收结束，数量统计、金额统计与数组长度校验代码审查通过，最终两道巩固题正确。
-- 多数练习运行日志未提供，预期输出不算实测；User equals/hashCode 无提示重写未验收。完整 resize、红黑树旋转与并发尚未深入，不继续扩大本阶段范围。
-- 下一课为异常处理与实际业务代码，从 OrderAmountPractice 衔接 BusinessException / 全局异常处理，讲解后给 TODO，独立提交后先提示纠错。
-- AOP 历史阶段、实测和面试纠错记录保留，本份增量不重新判定其状态。普通 new 对照与数据库独立回滚核验不能凭推断认定实测。
-- 业务需要驱动常用 API、反射注解、Spring 核心、接口/DTO/Service/Mapper/SQL 和排错训练；测试保持必需范围。
-- 当前专题 java-hashmap-internals，面试归档 interview-hashmap/hm-stage-review，异常衔接 springboot-business-exception。知识站归档与真实项目运行分别记录。
+- 项目为独立的 user-admin，使用 Java 21、Spring Boot 3.5.6、MyBatis Starter 3.0.4 和 MySQL。持续结合业务开发、原理与面试。
+- HashMap 基础综合验收结束，订单统计与长度校验代码审查通过。部分练习运行日志待补，User equals/hashCode 无提示重写未验收。
+- 异常处理基础学习与代码审查通过。首轮面试有误，反馈后补验 3/3。已审查自定义业务异常、MVC 全局处理和 HTTP 500 与 JSON code 400 的修正。
+- 普通 Java 练习输出、项目 HTTP 500 实际响应和数据库独立回滚均待验证。AOP 历史实测与待复核事项见上文。
+- 当前开始高频常用 API。先按用户名清洗或查询条件拼接讲 String 和 StringBuilder，再结合业务学习包装类型、BigDecimal、日期时间、Lambda、Stream、反射与注解。
+- 按示范、TODO 独立完成、审查和少量面试问答推进，逐步串联接口、Service、Mapper、SQL、异常处理和验证。
+- 知识站入口为 java-exception-practice、springboot-business-exception 与 interview-exception-handling。Java 源码和运行验证在独立 user-admin 项目。
 
 现在请先读取我们已有的学习进度和项目背景，判断我目前处于哪个阶段，再从当前进度继续，不要擅自从零开始，也不要重复已经掌握的内容。
 

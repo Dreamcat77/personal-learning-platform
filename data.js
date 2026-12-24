@@ -2888,10 +2888,158 @@ GROUP BY user_id;</code></pre>
       <h2 id="hashmap-progress" data-toc="进度与下一步">八、学习进度与下一步</h2>
       <p><strong>基础综合验收结束（2026-12-22）。</strong>put/get 基础口述、Key 与哈希契约问答、源码纠错和最终两道巩固题通过；数量统计、金额统计与长度校验代码审查通过。多数练习未提供运行日志，预期输出不计作实测。</p>
       <p><strong>待巩固或补证据：</strong>User equals/hashCode 无提示独立重写未验收，统计正常与长度异常运行日志待提供；并发安全、完整 resize 源码、红黑树旋转未深入，本阶段不继续扩展。AOP 既有实测与面试历史记录保留，本份 HashMap 增量不重新判定其状态；普通 new 对照与数据库独立回滚不能凭推断认定实测。</p>
-      <p>下一课为 Java 异常处理与实际业务代码，从已完成的 OrderAmountPractice 长度校验衔接 user-admin 的 BusinessException 和全局异常处理，学习异常类型、throw/throws、try/catch/finally、异常传播与 Service 参数校验。随后按业务需要补常用 API、反射注解与 IoC/DI，尽早串联接口、DTO、Service、Mapper、SQL 和排错，不重复全部 HashMap 练习。</p>
-      <p class="jump-row"><button class="jump-link" type="button" data-id="springboot-business-exception">下一课衔接：业务异常与统一处理 →</button><button class="jump-link" type="button" data-id="interview-hashmap/hm-stage-review">记录：阶段面试原答与最终验收 →</button></p>
+      <p>OrderAmountPractice 的长度校验已作为异常处理阶段的起点。2026-12-24 异常处理代码审查通过，面试补验 3/3，实际 HTTP 响应待确认。下一课从 String、StringBuilder 及业务字符串处理开始。</p>
+      <p class="jump-row"><button class="jump-link" type="button" data-id="java-exception-practice">后续阶段：Java 异常处理与练习 →</button><button class="jump-link" type="button" data-id="interview-hashmap/hm-stage-review">记录：阶段面试原答与最终验收 →</button></p>
       <p>面试自测与复习入口：</p>
       <p class="jump-row"><button class="jump-link" type="button" data-id="interview-hashmap">面试练习：HashMap 高频十二问 →</button><button class="jump-link" type="button" data-id="java-collections-generics">前置：Java 集合与泛型 →</button><button class="jump-link" type="button" data-id="interview-java-language-basics/interview-equals">复习：==、equals 与 hashCode →</button></p>
+    `,
+  },
+  {
+    id: "java-exception-practice",
+    category: "Java 基础与数据交互",
+    order: 28,
+    title: "Java 异常处理：从订单校验到自定义异常",
+    summary: "受检与非受检、异常传播、批量处理与自定义异常练习",
+    related: ["java-hashmap-internals", "java-boolean-logic", "springboot-business-exception", "interview-exception-handling"],
+    content: `
+      <span class="article-tag">Java 基础与数据交互</span>
+      <h1>Java 异常处理：从订单校验到自定义异常</h1>
+      <p class="lead">从订单金额统计的长度校验和包装类型空值出发，练习抛出、捕获和传播异常。2026-12-24 档案记录了静态代码审查和问答结果，练习运行输出待补。</p>
+
+      <h2 id="exception-hierarchy" data-toc="异常体系">Throwable、Exception 与 Error</h2>
+      <pre class="flow">Throwable
+├── Error（非受检，例如 OutOfMemoryError）
+└── Exception
+    ├── IOException、SQLException（受检）
+    └── RuntimeException（非受检）
+        ├── IllegalArgumentException、NullPointerException
+        └── 练习中的 OrderBusinessException</pre>
+      <p>可能抛出的受检异常需要按编译器规则捕获或声明。RuntimeException、Error 及各自子类没有这项强制要求。Error 往往表示普通业务代码难以恢复的严重故障。</p>
+      <pre><code>public void readFile() throws IOException {
+    throw new IOException(&quot;文件读取失败&quot;);
+}</code></pre>
+      <p>throw 在语句中抛出异常对象并中断正常控制流。throws 在方法签名声明可能抛出的异常类型，可以列出多个。传播时，Java 沿调用栈寻找匹配的 catch。</p>
+
+      <h2 id="exception-order-validation" data-toc="参数校验与传播">练习一：参数校验与异常传播</h2>
+      <p>练习文件为 src/main/java/com/example/useradmin/practice/ExceptionPractice.java。订单必须有正数用户 ID 和正整数金额。</p>
+      <pre><code>public static void checkUserId(Long userId) {
+    if (userId == null || userId &lt;= 0) {
+        throw new IllegalArgumentException(&quot;用户ID不合法&quot;);
+    }
+}
+
+public static void checkAmount(Integer amount) {
+    if (amount == null || amount &lt;= 0) {
+        throw new IllegalArgumentException(&quot;订单金额不合法&quot;);
+    }
+}
+
+public static void createOrder(Long userId, Integer amount) {
+    checkUserId(userId);
+    checkAmount(amount);
+    System.out.println(&quot;订单创建成功&quot;);
+}
+
+public static void main(String[] args) {
+    createOrder(1L, 100);
+    createOrder(2L, -50);
+    System.out.println(&quot;程序执行结束&quot;);
+}</code></pre>
+      <p>预期第一笔打印成功，第二笔抛出 IllegalArgumentException，未捕获时 main 中末尾的打印不会执行。练习模拟创建订单，没有数据库写入。</p>
+      <p>先判断 null 可利用 || 的短路规则。左侧为 true 时跳过数值比较，避免把 null 的 Integer 或 Long 拆箱成基本类型而触发 NullPointerException。</p>
+
+      <h2 id="exception-batch" data-toc="批量处理">练习二：try、catch 与 finally</h2>
+      <p>在同一练习类保留参数校验和 createOrder，加入 handleOrder，并替换 main。</p>
+      <pre><code>public static void handleOrder(Long id, Integer amount) {
+    try {
+        createOrder(id, amount);
+    } catch (IllegalArgumentException e) {
+        System.out.println(&quot;用户ID: &quot; + id + &quot;异常：&quot; + e.getMessage());
+    } finally {
+        System.out.println(&quot;当前订单处理结束&quot;);
+    }
+}
+
+public static void main(String[] args) {
+    handleOrder(1L, 100);
+    handleOrder(2L, -50);
+    handleOrder(3L, 200);
+    System.out.println(&quot;全部订单处理结束&quot;);
+}</code></pre>
+      <p>单笔失败时，try 的剩余语句跳过，匹配的 catch 记录错误。finally 通常在正常或异常退出时运行，JVM 异常终止等情况除外。catch 正常结束且没有重抛时，main 可以继续下一笔。真实业务是否继续取决于一致性要求。</p>
+      <pre class="flow">预期输出
+订单创建成功
+当前订单处理结束
+用户ID: 2异常：订单金额不合法
+当前订单处理结束
+订单创建成功
+当前订单处理结束
+全部订单处理结束</pre>
+      <p>档案记录代码审查通过，理解检查 3/3。</p>
+
+      <h2 id="exception-custom" data-toc="自定义业务异常">练习三：自定义 OrderBusinessException</h2>
+      <p>在 practice 包中添加 OrderBusinessException.java。继承 RuntimeException 使该类型成为非受检异常，也可以复用 Throwable 的 getMessage()。super(message) 将消息交给父类构造方法，this.code 保存业务码。</p>
+      <pre><code>package com.example.useradmin.practice;
+
+public class OrderBusinessException extends RuntimeException {
+    private final int code;
+
+    public OrderBusinessException(int code, String message) {
+        super(message);
+        this.code = code;
+    }
+
+    public int getCode() {
+        return code;
+    }
+}</code></pre>
+      <p>ExceptionPractice 的最终练习使用自定义异常，处理时读取 code 和 message。</p>
+      <pre><code>package com.example.useradmin.practice;
+
+public class ExceptionPractice {
+
+    public static void checkUserId(Long userId) {
+        if (userId == null || userId &lt;= 0) {
+            throw new OrderBusinessException(400, &quot;用户ID不合法&quot;);
+        }
+    }
+
+    public static void checkAmount(Integer amount) {
+        if (amount == null || amount &lt;= 0) {
+            throw new OrderBusinessException(400, &quot;订单金额不合法&quot;);
+        }
+    }
+
+    public static void createOrder(Long userId, Integer amount) {
+        checkUserId(userId);
+        checkAmount(amount);
+        System.out.println(&quot;订单创建成功&quot;);
+    }
+
+    public static void handleOrder(Long id, Integer amount) {
+        try {
+            createOrder(id, amount);
+        } catch (OrderBusinessException e) {
+            System.out.println(&quot;用户 ID: &quot; + id
+                    + &quot;， 异常代码 :&quot; + e.getCode()
+                    + &quot;， 异常信息 :&quot; + e.getMessage());
+        } finally {
+            System.out.println(&quot;当前订单处理结束&quot;);
+        }
+    }
+
+    public static void main(String[] args) {
+        handleOrder(1L, 100);
+        handleOrder(2L, -50);
+        handleOrder(3L, 200);
+        System.out.println(&quot;全部订单处理结束&quot;);
+    }
+}</code></pre>
+
+      <h2 id="exception-practice-review" data-toc="练习进度与复盘">阶段验收与复盘</h2>
+      <p>基础学习、代码审查及面试补验通过。第一轮曾把 IllegalArgumentException 免声明归因于 Spring，把先判 null 归因于优先级，并混淆 IOException 与 Error。归类依据为 Java 编译期规则，先判空依赖短路和拆箱，IOException 属于受检 Exception。自定义业务异常需能解释非受检的用途。</p>
+      <p>普通练习运行输出和项目 HTTP 响应待确认。下一课从 String、StringBuilder 和用户名清洗、查询条件拼接开始，随后按业务需求学习包装类型、BigDecimal、日期时间、Lambda 与 Stream。</p>
+      <p class="jump-row"><button class="jump-link" type="button" data-id="java-hashmap-internals/hashmap-amount-practice">前置：订单金额校验 →</button><button class="jump-link" type="button" data-id="springboot-business-exception/business-handler-review">项目：全局异常处理与 500 修正 →</button><button class="jump-link" type="button" data-id="interview-exception-handling">复习：异常处理面试与补验 →</button></p>
     `,
   },
   {
@@ -3979,6 +4127,8 @@ HTTP 400 + Result.error(message)</pre>
     summary: "用 BusinessException、HTTP 状态码和受影响行数表达业务失败",
     related: [
       "springboot-result-validation",
+      "java-exception-practice",
+      "interview-exception-handling",
       "springboot-post-create-user",
       "java-boolean-logic",
       "springboot-transaction-bean",
@@ -4001,6 +4151,8 @@ HTTP 400 + Result.error(message)</pre>
         </tbody>
       </table>
       <p><code>return null</code> 是正常结束方法；<code>throw</code> 会中断正常流程并交给异常处理器。查询不到明确资源时，抛出业务异常比返回“成功但 data=null”更清晰。</p>
+
+      <p>接下来几个章节使用 HttpStatus 设计示例。2026-12-24 档案提交的 user-admin 片段采用 int code，见下方项目审查记录。</p>
 
       <h2 id="business-exception-class" data-toc="BusinessException">通用业务异常怎么设计</h2>
       <pre><code>public class BusinessException extends RuntimeException {
@@ -4101,6 +4253,99 @@ if (user.getId() &lt;= 0) {
         </tbody>
       </table>
       <p>400 表示请求参数不合法，401 表示未认证，404 表示资源不存在，409 适合用户名重复等业务冲突。不要只检查 JSON code，也要检查真实 HTTP 状态。</p>
+      <h2 id="business-handler-review" data-toc="MVC 与 500/400 修正">项目代码审查：MVC 全局处理与 500/400 修正</h2>
+      <p>2026-12-24 档案来自学习者提交的源码片段。相关文件位于独立 user-admin 项目的 exception/BusinessException.java、exception/GlobalExceptionHandler.java、common/Result.java、service/UserService.java 和 controller/UserController.java，路径均从 src/main/java/com/example/useradmin 开始。</p>
+      <p>UserService.list(Long id) 检查非法 ID 时抛出 BusinessException(400, ...)，查询不到用户时抛出 BusinessException(404, ...)。异常类继承 RuntimeException，以 int code 保存状态，通过 super(message) 保存消息。Controller 可让异常沿请求调用链传播。</p>
+      <pre><code>if (id == null || id &lt;= 0) {
+    throw new BusinessException(400, "用户ID不合法");
+}
+
+User user = userMapper.selectById(id);
+if (user == null) {
+    throw new BusinessException(404, "用户不存在");
+}
+
+return user;</code></pre>
+      <pre class="flow">HTTP 请求 → DispatcherServlet → UserController → UserService
+                                ↑                  ↓
+                     Spring MVC 异常解析 ← BusinessException
+                                ↓
+                   GlobalExceptionHandler → HTTP 状态与 JSON</pre>
+      <p>Spring Boot 提供启动和自动配置，Spring MVC 负责请求分派和响应。@RestControllerAdvice 组合 ControllerAdvice 与 ResponseBody，@ExceptionHandler 声明匹配的异常类型。同一个 advice 中直接抛出的 BusinessException 优先匹配具体方法。独立线程、应用启动和 MVC 外层过滤器的异常需要各自的处理路径。</p>
+      <p>Result&lt;T&gt; 定义响应体结构，T 对应 data，Void 表示无业务数据。ResponseEntity&lt;Result&lt;Void&gt;&gt; 包装响应体，同时设置 HTTP 状态和响应头。setCode 设置 JSON 字段，ResponseEntity.status 设置协议状态，两者可按项目约定保持一致。</p>
+      <pre><code>public static Result&lt;Void&gt; error1(String message) {
+    Result&lt;Void&gt; result = new Result&lt;&gt;();
+    result.setCode(400);
+    result.setMessage(message);
+    result.setData(null);
+    return result;
+}</code></pre>
+      <p>原通用处理器使用 error1 创建响应体。此工厂默认写入 400，使 HTTP 500 搭配 JSON code 400。学习者独立补上 result.setCode(500)，代码审查通过。以下为整合示例，参数提示文案统一为“参数校验失败”。</p>
+      <pre><code>package com.example.useradmin.exception;
+
+import com.example.useradmin.common.Result;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+@RestControllerAdvice
+public class GlobalExceptionHandler {
+
+    private static final Logger log =
+            LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity&lt;Result&lt;Void&gt;&gt; handlerValidationException(
+            MethodArgumentNotValidException e) {
+        var fieldError = e.getBindingResult().getFieldError();
+        String message = fieldError == null
+                ? &quot;参数校验失败&quot;
+                : fieldError.getDefaultMessage();
+
+        return ResponseEntity.badRequest()
+                .body(Result.&lt;Void&gt;error(message));
+    }
+
+    @ExceptionHandler(BusinessException.class)
+    public ResponseEntity&lt;Result&lt;Void&gt;&gt; handleBusiness(BusinessException e) {
+        Result&lt;Void&gt; result = Result.error1(e.getMessage());
+        int code = e.getCode();
+        result.setCode(code);
+        return ResponseEntity.status(code).body(result);
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity&lt;Result&lt;Void&gt;&gt; handleException(Exception e) {
+        log.error(&quot;系统发生未处理异常&quot;, e);
+        Result&lt;Void&gt; result = Result.error1(&quot;服务器内部错误&quot;);
+        result.setCode(500);
+        return ResponseEntity.status(500).body(result);
+    }
+}</code></pre>
+      <ul>
+        <li>校验分支处理 MethodArgumentNotValidException，例如常见 @Valid 请求体校验失败。提取首个字段提示，HTTP 状态为 400。其他绑定和校验异常需依据实际类型匹配。</li>
+        <li>业务分支沿用该项目的 int code 设计，调用方必须传入有效且符合语义的 HTTP 状态码。</li>
+        <li>通用分支记录异常对象及堆栈，客户端接收通用错误文案。宽泛的 Exception 兜底也可能截获框架的 4xx 异常，需要按实际请求确认。日志应避免记录不必要的敏感信息。</li>
+      </ul>
+      <p>修正后的预期为 HTTP 500 与 JSON <code>{"code":500,"message":"服务器内部错误","data":null}</code>。实际项目 HTTP 响应待确认，data 是否出现取决于序列化配置。</p>
+
+      <h2 id="business-exception-rollback" data-toc="异常传播与回滚">异常被 catch 后，事务代理看到什么</h2>
+      <pre><code>@Transactional
+public void updateUser() {
+    try {
+        userMapper.updateAgeById(1L, 20);
+        throw new RuntimeException(&quot;更新失败&quot;);
+    } catch (RuntimeException e) {
+        System.out.println(e.getMessage());
+    }
+}</code></pre>
+      <p>若事务代理生效、SQL 更新成功、方法 catch 后正常返回，且事务没有被标记 rollback-only，代理通常尝试提交。运行时异常或 Error 传播至事务拦截器时，Spring 默认按回滚处理，受检异常可用 rollbackFor 配置。若内层已标记回滚、代码显式标记回滚或提交失败，结果会不同。</p>
+      <p>需要让外层感知失败时，可在记录后重新抛出原异常。审查时检查调用是否经过代理、各数据库操作是否属于同一业务事务、catch 的行为及回滚规则。实际 HTTP 响应和数据库回滚分别验证。本题为理论补验，数据库独立回滚仍待确认。</p>
+      <p class="jump-row"><button class="jump-link" type="button" data-id="java-exception-practice">基础：Java 异常练习 →</button><button class="jump-link" type="button" data-id="interview-exception-handling">复习：面试原答与补验 →</button><button class="jump-link" type="button" data-id="springboot-transaction-bean">延伸：事务与 Bean →</button></p>
+
       <p class="jump-row">
         <button class="jump-link" type="button" data-id="springboot-result-validation">上一篇：统一响应与参数校验 →</button>
         <button class="jump-link" type="button" data-id="java-boolean-logic">基础：逻辑运算与短路 →</button>
@@ -5973,6 +6218,8 @@ a.equals(b)  // true：内容相同</code></pre>
         </div>
       </details>
 
+      <p class="jump-row"><button class="jump-link" type="button" data-id="interview-exception-handling">专题复盘：异常处理与事务补验 →</button></p>
+
       <h2 id="interview-thread" data-toc="线程可见性与 ThreadLocal">synchronized、volatile 和 ThreadLocal 分别解决什么？</h2>
       <details class="interview-answer">
         <summary>查看参考答案</summary>
@@ -5999,6 +6246,114 @@ a.equals(b)  // true：内容相同</code></pre>
         <button class="jump-link" type="button" data-id="interceptor-threadlocal">深入：请求拦截与用户上下文 →</button>
         <button class="jump-link" type="button" data-id="java-boolean-logic">基础：逻辑运算符与短路机制 →</button>
       </p>
+    `,
+  },
+  {
+    id: "interview-exception-handling",
+    category: "Java 后端面试",
+    order: 35,
+    title: "面试复盘：Java 异常、Spring MVC 与事务",
+    summary: "五道原答、三道补验及全局异常处理追问",
+    related: ["java-exception-practice", "springboot-business-exception", "interview-java-core", "interview-spring-boot"],
+    content: `
+      <span class="article-tag">Java 后端面试</span>
+      <h1>面试复盘：Java 异常、Spring MVC 与事务</h1>
+      <p class="lead">2026-12-24 面试第一轮五题包含异常分类、继承理由和回滚条件的误答。讲解后重新独立作答的三道补题均通过。展开每题可看原答与订正。</p>
+      <h2 id="exception-review-1" data-toc="第 1 题">第 1 题　Error、Exception、RuntimeException 有何区别？受检/非受检如何区分？</h2>
+      <details class="interview-answer">
+        <summary>查看原答与订正</summary>
+        <div class="interview-answer-content">
+          <blockquote><p>Error属于受检类，需要声明类型或者if-catch处理，而Exception属于非受检类，RuntimeException属于Exception类的子类。区别在于被不被java处理受检</p></blockquote>
+          <p>继承关系答对。Error 属于非受检类型。Exception 分支包括受检异常和 RuntimeException 一支的非受检异常。受检的判断标准是编译器是否强制捕获或声明。捕获语法为 try-catch。</p>
+          <p class="jump-row"><button class="jump-link" type="button" data-id="java-exception-practice">代码：Java 异常练习 →</button></p>
+        </div>
+      </details>
+
+      <h2 id="exception-review-2" data-toc="第 2 题">第 2 题　throw 与 throws 的区别？</h2>
+      <details class="interview-answer">
+        <summary>查看原答与订正</summary>
+        <div class="interview-answer-content">
+          <blockquote><p>throw用于方法内部，抛出异常，而throw用于声明方法之后，方法可能抛出</p></blockquote>
+          <p>核心正确，第二处 throw 应为 throws。</p>
+          <p class="jump-row"><button class="jump-link" type="button" data-id="java-exception-practice">代码：Java 异常练习 →</button></p>
+        </div>
+      </details>
+
+      <h2 id="exception-review-3" data-toc="第 3 题">第 3 题　BusinessException 为何继承 RuntimeException？</h2>
+      <details class="interview-answer">
+        <summary>查看原答与订正</summary>
+        <div class="interview-answer-content">
+          <blockquote><p>因为BusinessException是我们新增的异常，继承java内部的RuntimeException，可以调用父类的方法，减少代码编辑</p></blockquote>
+          <p>父类方法可以复用。选择 RuntimeException 还能让业务异常成为非受检异常，编译器允许它沿调用链传播。</p>
+          <p class="jump-row"><button class="jump-link" type="button" data-id="java-exception-practice">代码：Java 异常练习 →</button></p>
+        </div>
+      </details>
+
+      <h2 id="exception-review-4" data-toc="第 4 题">第 4 题　Service 抛出业务异常后如何转换为 JSON？</h2>
+      <details class="interview-answer">
+        <summary>查看原答与订正</summary>
+        <div class="interview-answer-content">
+          <blockquote><p>Spring MVC找到对应的异常类型，调用指定的异常处理方法，返回统一JSON响应</p></blockquote>
+          <p>正确。进一步理解异常沿调用链传播及 ResponseEntity/Result 的构造过程。</p>
+          <p class="jump-row"><button class="jump-link" type="button" data-id="springboot-business-exception/business-handler-review">代码：MVC 全局异常处理 →</button></p>
+        </div>
+      </details>
+
+      <h2 id="exception-review-5" data-toc="第 5 题">第 5 题　事务方法 catch 到 RuntimeException 后不重新抛出，是否自动回滚？</h2>
+      <details class="interview-answer">
+        <summary>查看原答与订正</summary>
+        <div class="interview-answer-content">
+          <blockquote><p>因为完整的try-catch没有成功执行，那么@Transactional事务一致性，即使没有问题也会自动回滚</p></blockquote>
+          <p>代理生效时，若方法正常返回且事务未被标记 rollback-only，代理通常尝试提交。重新抛出运行时异常后，代理可按默认规则回滚。</p>
+          <p class="jump-row"><button class="jump-link" type="button" data-id="springboot-business-exception/business-exception-rollback">复习：事务代理与异常传播 →</button></p>
+        </div>
+      </details>
+
+      <p><strong>补充验收 3/3。</strong>三道补题复核异常分类、非受检业务异常和捕获后的事务边界。</p>
+
+      <h2 id="exception-recheck-1" data-toc="补题 1">补题 1　IOException、RuntimeException、Error 分类及编译器要求。</h2>
+      <details class="interview-answer">
+        <summary>查看原答与订正</summary>
+        <div class="interview-answer-content">
+          <blockquote><p>IOException受检，RuntimeException非受检，Error非受检，受检类需要申明或if-catch处理。</p></blockquote>
+          <p>分类与编译期要求答对。准确说法是用 try-catch 捕获，或用 throws 声明。</p>
+          <p class="jump-row"><button class="jump-link" type="button" data-id="java-exception-practice">代码：Java 异常练习 →</button></p>
+        </div>
+      </details>
+
+      <h2 id="exception-recheck-2" data-toc="补题 2">补题 2　自定义业务异常为何通常继承 RuntimeException？</h2>
+      <details class="interview-answer">
+        <summary>查看原答与订正</summary>
+        <div class="interview-answer-content">
+          <blockquote><p>因为继承RuntimeException可以继承其非受检的属性，从而不用声明或if-catch处理。</p></blockquote>
+          <p>答对了非受检异常的编译期要求。实际处理可交给有能力处理的业务层或全局异常处理器。</p>
+          <p class="jump-row"><button class="jump-link" type="button" data-id="java-exception-practice">代码：Java 异常练习 →</button></p>
+        </div>
+      </details>
+
+      <h2 id="exception-recheck-3" data-toc="补题 3">补题 3　在事务方法中 catch 后不重新抛出，为何可能不回滚？</h2>
+      <details class="interview-answer">
+        <summary>查看原答与订正</summary>
+        <div class="interview-answer-content">
+          <blockquote><p>因为捕获异常不重新抛出，等于是方法内部处理了异常，那么事务正常执行</p></blockquote>
+          <p>正确。准确表达：事务代理看到方法正常返回，且没有其他回滚条件时，不会因曾经抛出过该异常自动回滚，通常尝试提交。</p>
+          <p class="jump-row"><button class="jump-link" type="button" data-id="springboot-business-exception/business-exception-rollback">复习：事务代理与异常传播 →</button></p>
+        </div>
+      </details>
+
+      <h2 id="exception-review-followups" data-toc="项目代码追问">项目代码阅读与常见追问</h2>
+      <details class="interview-answer">
+        <summary>查看参考答案与项目问答记录</summary>
+        <div class="interview-answer-content">
+          <ul>
+            <li>第一次回答 advice 职责时未说清类与方法的区别。@RestControllerAdvice 声明全局 Controller 增强类，@ExceptionHandler 标记匹配异常的方法。</li>
+            <li>“Spring 自动处理异常、减少代码”方向正确。补充说明异常从 Service 经 Controller 传播至 MVC，由匹配处理器构建统一响应。</li>
+            <li>正确区分两个 500。ResponseEntity 设置 HTTP 状态，Result.setCode 设置 JSON 业务码，项目可约定一致。</li>
+            <li>正确说明后端需要日志而前端只需必要提示。保留堆栈便于定位，并限制 SQL、内部路径和敏感信息的暴露。</li>
+            <li>包装类型先判 null 利用短路避免空值拆箱。try 执行代码，catch 捕获匹配异常，finally 通常用于清理。super(message) 将消息交给父类构造方法，随后可用 Throwable.getMessage() 读取。</li>
+          </ul>
+        </div>
+      </details>
     `,
   },
   {
@@ -6104,6 +6459,8 @@ a.equals(b)  // true：内容相同</code></pre>
       </p>
         </div>
       </details>
+
+      <p class="jump-row"><button class="jump-link" type="button" data-id="interview-exception-handling">专题复盘：异常处理与事务补验 →</button></p>
 
       <h2 id="interview-propagation" data-toc="事务传播与 rollback-only">REQUIRED、REQUIRES_NEW 和 rollback-only 有什么关系？</h2>
       <details class="interview-answer">
